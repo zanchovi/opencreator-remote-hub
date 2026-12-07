@@ -14,8 +14,8 @@ components:
 # `make k8s-set-tag K8S_TAG=<sha>`; the deploy gate refuses CHANGE-ME.
 images:
   - name: opencreator-remote-hub
-    newName: registry.example.com/opencreator-remote-hub
-    newTag: "CHANGE-ME"
+    newName: ghcr.io/zanchovi/opencreator-remote-hub   # public multi-arch image; or your own registry
+    newTag: "CHANGE-ME"                                # pin a published tag, e.g. sha-1a2b3c4 or 0.1.0
 
 patches:
   # Optional: a pull secret for a private registry (web, worker,

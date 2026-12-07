@@ -76,7 +76,7 @@ You need a Linux host with Docker (Compose v2) and `openssl`, a DNS name pointin
 ```sh
 cd deploy
 HUB_DOMAIN=hub.example.com sh init.sh     # writes deploy/.env with random secrets
-docker compose up -d --build
+docker compose pull && docker compose up -d   # or --build to build the image yourself
 docker compose logs migrate               # prints the first-admin setup link
 ```
 

@@ -1,0 +1,130 @@
+# Tests, then a multi-arch (linux/amd64 + linux/arm64) image published to GHCR.
+# Pull requests build the image (both platforms) but never push it.
+# Actions are pinned to full commit SHAs; the comment names the release.
+name: image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/opencreator-remote-hub
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: python -m pip install -r requirements-dev.txt
+      - name: Django checks
+        env: { DJANGO_DEBUG: "1", DATA_DIR: /tmp/ocr-ci }
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python -m pytest --ignore=tests/e2e -q
+
+  image:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to GHCR (only used outside pull requests)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=pr
+          labels: |
+            org.opencontainers.image.title=OpenCreator Remote hub
+            org.opencontainers.image.description=Self-hostable, multi-tenant hub for OpenCreator Remote
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
+      - name: Build (and push outside pull requests)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: GIT_SHA=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The image must never run as root, on any platform. Reads the USER from each platform's image config.
+      - name: Refuse root images
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          for p in linux/amd64 linux/arm64; do
+            user=$(docker buildx imagetools inspect "$REF" --format "{{ json (index .Image \"$p\").Config.User }}" | tr -d '"')
+            echo "$p runs as: '${user}'"
+            case "$user" in
+              ""|0|0:*|root|root:*) echo "::error::$p image runs as root"; exit 1 ;;
+            esac
+          done
+          # And for real: the arm64 image (under QEMU) and the amd64 image report a non-zero uid.
+          for p in linux/amd64 linux/arm64; do
+            uid=$(docker run --rm --platform "$p" --entrypoint id "$REF" -u)
+            echo "$p id -u: $uid"
+            [ "$uid" != 0 ] || { echo "::error::$p runs as uid 0"; exit 1; }
+          done
+
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo "### ${IMAGE}"
+            echo "Digest: \`${{ steps.build.outputs.digest }}\` (linux/amd64, linux/arm64)"
+            echo
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

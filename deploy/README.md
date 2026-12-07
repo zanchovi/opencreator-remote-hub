@@ -8,7 +8,7 @@ Quick start, from this directory (needs Docker with Compose v2, `openssl`, a DNS
 
 ```sh
 HUB_DOMAIN=hub.example.com sh init.sh        # writes .env and emqx/api_key.bootstrap
-docker compose up -d --build
+docker compose pull && docker compose up -d   # or --build to build the image yourself
 docker compose logs migrate                  # first-admin setup link: /accounts/setup/<token>/
 tailscale serve --bg --https=8443 http://127.0.0.1:8001   # staff portal, tailnet only; set ADMIN_HOST in .env
 ```

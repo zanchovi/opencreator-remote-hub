@@ -4,7 +4,7 @@ This guide takes you from an empty server to a hub with a first admin, a reachab
 
 ## What runs
 
-One image (`ocr-hub:dev`, built from the `Dockerfile`), started in several roles by `deploy/docker-compose.yml`:
+One image, started in several roles by `deploy/docker-compose.yml`. It is published for linux/amd64 and linux/arm64 as `ghcr.io/zanchovi/opencreator-remote-hub` (tags: `latest`, `sha-<commit>`, and release versions); it runs as an unprivileged user (uid 10001), never root. Set `HUB_IMAGE` in `.env` to pin a tag, or build it yourself from the `Dockerfile` with `docker compose build`:
 
 | Service | What it is |
 |---------|------------|
@@ -41,7 +41,7 @@ Open `.env` and review it. The settings you will most likely touch are covered b
 ## 2. Start
 
 ```sh
-docker compose up -d --build
+docker compose pull && docker compose up -d
 docker compose ps
 ```
 
@@ -326,7 +326,7 @@ To change other secrets: `DJANGO_SECRET_KEY_FALLBACKS` takes a comma list of pre
 ```sh
 git pull
 cd deploy
-docker compose up -d --build
+docker compose pull && docker compose up -d   # or: docker compose up -d --build
 docker compose logs migrate
 ```
 

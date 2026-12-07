@@ -28,7 +28,9 @@
 name: ocr
 
 x-django: &django
-  image: ocr-hub:dev
+  # Prebuilt multi-arch image (linux/amd64, linux/arm64), published by .github/workflows/image.yml.
+  # Pin a tag (e.g. sha-xxxxxxx or 0.1.0) with HUB_IMAGE in .env; or build locally: docker compose build.
+  image: ${HUB_IMAGE:-ghcr.io/zanchovi/opencreator-remote-hub:latest}
   restart: unless-stopped
   # Every setting in config/settings.py can be set in .env; the explicit values below win.
   env_file: [.env]
