@@ -81,14 +81,16 @@ jobs:
             org.opencontainers.image.description=Self-hostable, multi-tenant hub for OpenCreator Remote
             org.opencontainers.image.licenses=AGPL-3.0-only
 
-      - name: Build (and push outside pull requests)
+      # Push only the immutable sha-<commit> tag first. latest and version tags point at the digest only after
+      # the root checks below pass (Promote), so a root image can never become latest.
+      - name: Build (push sha tag outside pull requests)
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: GIT_SHA=${{ github.sha }}
           provenance: mode=max
@@ -110,12 +112,27 @@ jobs:
               ""|0|0:*|root|root:*) echo "::error::$p image runs as root"; exit 1 ;;
             esac
           done
-          # And for real: the arm64 image (under QEMU) and the amd64 image report a non-zero uid.
+          # And for real: each platform's image (arm64 under QEMU) reports a non-zero uid. Remove the local copy
+          # between runs: Docker won't pull a second platform over the same digest reference.
           for p in linux/amd64 linux/arm64; do
-            uid=$(docker run --rm --platform "$p" --entrypoint id "$REF" -u)
+            docker image rm -f "$REF" >/dev/null 2>&1 || true
+            uid=$(docker run --rm --pull always --platform "$p" --entrypoint id "$REF" -u)
             echo "$p id -u: $uid"
             [ "$uid" != 0 ] || { echo "::error::$p runs as uid 0"; exit 1; }
           done
+
+      - name: Promote (latest and version tags)
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -eu
+          args=""
+          for t in $TAGS; do args="$args -t $t"; done
+          # shellcheck disable=SC2086
+          docker buildx imagetools create $args "$REF"
+          docker buildx imagetools inspect "$IMAGE:sha-${GITHUB_SHA::7}" --format '{{ json .Manifest.Digest }}'
 
       - name: Summary
         if: github.event_name != 'pull_request'
