@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Remove {{ device.name }} · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="narrow stack">
+  <a class="back-link" href="{% url 'dashboard:printer' device.id %}">{% include "components/icon.html" with name="back" %}{{ device.name }}</a>
+  <section class="card stack" aria-labelledby="remove-h">
+    <h1 id="remove-h" class="card__title-lg">Remove {{ device.name }}?</h1>
+    <p>It's disconnected right away and its access to this hub stops working. To use it here again, pair it with a new code.</p>
+    <form method="post" class="row form-actions">{% csrf_token %}
+      <button type="submit" class="btn btn-danger">Remove printer</button>
+      <a class="btn btn-secondary" href="{% url 'dashboard:printer' device.id %}">Keep printer</a>
+    </form>
+  </section>
+</div>
+{% endblock %}

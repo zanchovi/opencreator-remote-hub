@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}New workspace · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header"><h1>New workspace</h1></div>
+<div class="card stack">
+  <p>Make a workspace for printers you want to share, like a family or a makerspace. You'll be its owner.</p>
+  <form method="post" class="stack">
+    {% csrf_token %}
+    {% include "components/form_errors.html" with form=form %}
+    {% include "components/field.html" with field=form.name %}
+    <div class="row">
+      <button type="submit" class="btn btn-primary">Create workspace</button>
+      <a class="btn btn-secondary" href="{% url 'workspaces:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

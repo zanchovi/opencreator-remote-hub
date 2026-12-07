@@ -1,0 +1,22 @@
+# Your deployment's hosts and From address. Never applied (local-config):
+# ../../../components/site copies these into every manifest that needs them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hub-site
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  # The public host: Ingress rules and TLS, external-dns record, Certificate,
+  # the http->https redirect, web's probe Host, SITE_URL (https://HOST),
+  # MQTT_URL (wss://HOST/mqtt) and DJANGO_ALLOWED_HOSTS. Also set
+  # K8S_SITE_URL=https://HOST in env.mk: it becomes the EMQX JWT iss.
+  HOST: hub.example.com
+  # The staff portal's full tailnet name, <device>.<tailnet>.ts.net. <device>
+  # becomes the Tailscale Ingress's device name; the whole name goes into
+  # ADMIN_SITE_URL, the admin DJANGO_ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS and
+  # the admin probe Host.
+  ADMIN_HOST: hub-admin.example.ts.net
+  # From header of every email the hub sends (overrides any
+  # DEFAULT_FROM_EMAIL in Secret opencreator-smtp).
+  DEFAULT_FROM_EMAIL: OpenCreator Remote <noreply@example.com>

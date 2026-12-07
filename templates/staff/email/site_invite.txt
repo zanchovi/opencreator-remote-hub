@@ -1,0 +1,6 @@
+You've been invited to {{ site_name }}.
+
+Create your account here:
+{{ invite_url }}
+
+The invite expires on {{ expires_at|date:"Y-m-d" }}.

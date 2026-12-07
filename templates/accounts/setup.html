@@ -1,0 +1,15 @@
+{% extends "base_auth.html" %}
+{% block title %}Set up {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Create the admin account</h1>
+<p>This is the first account on this hub. It can manage the hub and invite other people.</p>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% include "components/form_errors.html" with form=form %}
+  {% include "components/field.html" with field=form.email %}
+  {% include "components/field.html" with field=form.password1 %}
+  {% include "components/field.html" with field=form.password2 %}
+  <button type="submit" class="btn btn-primary">Create admin account</button>
+</form>
+<p class="muted">This link works once. After you create the account, it stops working.</p>
+{% endblock %}

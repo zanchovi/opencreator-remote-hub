@@ -1,0 +1,12 @@
+# Only the plain-HTTP redirect (ingress.yaml, web-http-redirect). There is
+# deliberately no buffering / body-limit middleware anywhere in front of
+# /mqtt: buffering would break the WebSocket upgrade. Rate limits are the
+# app's own (docs/PROTOCOL.md 6.2) and EMQX's per-client limiter.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

@@ -1,0 +1,12 @@
+{% comment %} Usage: {% include "components/field.html" with field=form.email %}. Label above, help, then errors (Django 5 adds
+   aria-describedby for the help text and aria-invalid for errors). Checkboxes put the label beside the box. {% endcomment %}
+<div class="field{% if field.errors %} field--invalid{% endif %}">
+  {% if field.widget_type == "checkbox" %}
+  <label class="check">{{ field }}<span>{{ field.label }}</span></label>
+  {% else %}
+  <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field__optional">(optional)</span>{% endif %}</label>
+  {{ field }}
+  {% endif %}
+  {% if field.help_text %}<div class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
+  {% for e in field.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+</div>

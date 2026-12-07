@@ -1,0 +1,12 @@
+{% extends "staff/base.html" %}
+{% block title %}Revoke device{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Revoke {{ device.name }}?</h1></div>
+<form method="post" class="card stack">{% csrf_token %}
+  <p>This deletes the device from workspace <strong>{{ device.workspace.name }}</strong> and cuts its broker access, along with the MQTT access of that workspace's members until they reconnect. The printer must be paired again. This can't be undone.</p>
+  <div class="row">
+    <button type="submit" class="btn btn-danger">Revoke device</button>
+    <a class="btn btn-secondary" href="{% url 'staff:devices' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

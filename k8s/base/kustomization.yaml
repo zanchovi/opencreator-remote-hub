@@ -1,0 +1,45 @@
+# OpenCreator Remote hub, public side: web (ROLE=public), the MQTT worker,
+# Postgres and EMQX in namespace opencreator. The staff portal is ../admin,
+# applied after this one. Runbook: ../README.md.
+#
+# Generic: placeholder hosts, no registry, pull secret or node pinning.
+# Deploy through an overlay (../overlays/example), never this directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: opencreator
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: opencreator
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - networkpolicies.yaml
+  - pvc.yaml
+  - postgres.yaml
+  - web.yaml
+  - worker.yaml
+  - emqx.yaml
+  - certificate.yaml
+  - middlewares.yaml
+  - ingress.yaml
+
+# ConfigMap hub-config and the image tag come from the app-config component,
+# because ../admin uses the same two. Edit them there.
+components:
+  - ../components/app-config
+
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - 10-app-role.sh=postgres-init/10-app-role.sh
+  # Generated from deploy/emqx/emqx.conf by `make k8s-emqx-conf` with the iss
+  # left as __SITE_URL__; never edit it by hand (`make k8s-check` fails when
+  # it is stale). The overlay replaces this ConfigMap with its own
+  # substituted copy.
+  - name: emqx-config
+    files:
+      - emqx.conf=emqx/emqx.conf

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ ws.name }} settings · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Workspace settings</h1>
+  <div class="page-actions"><a class="btn btn-secondary" href="{% url 'workspaces:members' ws.id %}">People</a></div>
+</div>
+<div class="stack">
+  <section class="card stack">
+    <h2>Name</h2>
+    <form method="post" class="stack">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="rename">
+      {% include "components/form_errors.html" with form=rename_form %}
+      {% include "components/field.html" with field=rename_form.name %}
+      <button type="submit" class="btn btn-primary">Save name</button>
+    </form>
+  </section>
+
+  <section class="card stack">
+    <h2>Delete workspace</h2>
+    {% if ws.is_personal %}
+      <p class="muted">This is your personal workspace. It can't be deleted.</p>
+    {% else %}
+      <p>Deleting <strong>{{ ws.name }}</strong> removes everyone's access, unpairs its {{ printer_count }} printer{{ printer_count|pluralize }}, and deletes its files and print history. This can't be undone.</p>
+      <form method="post" class="stack">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        {% include "components/form_errors.html" with form=delete_form %}
+        {% include "components/field.html" with field=delete_form.confirm_name %}
+        <button type="submit" class="btn btn-danger">Delete this workspace</button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

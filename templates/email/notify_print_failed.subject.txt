@@ -1,0 +1,1 @@
+{% autoescape off %}Print {% if result == "cancelled" %}cancelled{% else %}failed{% endif %} on {{ printer_name }}{% endautoescape %}

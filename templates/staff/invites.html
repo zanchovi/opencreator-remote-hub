@@ -1,0 +1,27 @@
+{% extends "staff/base.html" %}
+{% block title %}Invites{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Site invites</h1></div>
+{% if new_link %}
+<div class="notice">
+  <p>Invite created. This link is shown once.{% if emailed %} It was also emailed.{% endif %}</p>
+  <p><input class="input" type="text" readonly value="{{ new_link }}" aria-label="Invite link" size="80"></p>
+</div>
+{% endif %}
+<form method="post" class="card stack">{% csrf_token %}
+  <h2>Create an invite</h2>
+  <label>Email (optional, restricts the invite to this address)
+    <input class="input" type="email" name="email" maxlength="254" value="{{ form.email.value|default:'' }}"></label>
+  {% for e in form.email.errors %}<p class="notice notice-error">{{ e }}</p>{% endfor %}
+  {% if not email_enabled %}<p class="muted">Email isn't configured, so the link won't be sent. Copy it from the next screen.</p>{% endif %}
+  <button type="submit" class="btn btn-primary">Create invite</button>
+</form>
+<section class="card stack"><h2>Unused invites</h2>
+<table class="table"><thead><tr><th>Email</th><th>Created</th><th>Expires</th><th></th></tr></thead><tbody>
+  {% for i in invites %}
+  <tr><td>{{ i.email|default:"Anyone" }}</td><td>{{ i.created_at|date:"Y-m-d H:i" }}</td>
+    <td>{{ i.expires_at|date:"Y-m-d H:i" }}{% if i.expires_at < now %} <span class="badge">Expired</span>{% endif %}</td>
+    <td><form method="post" action="{% url 'staff:invite_revoke' i.pk %}">{% csrf_token %}<button class="btn btn-danger" type="submit">Revoke</button></form></td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">No unused invites.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

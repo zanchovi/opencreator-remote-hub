@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% comment %} Signed-out pages (sign in, sign up, password reset, invites): one centered card, no navigation.
+   Blocks: title, content (inside the card), below_card (links under it, e.g. "No account? Sign up"), scripts. {% endcomment %}
+{% block body_class %}auth{% endblock %}
+{% block body %}
+  <main id="main" class="auth-main" tabindex="-1">
+    <a class="brand auth-brand" href="/">{% include "components/icon.html" with name="logo" %}<span class="brand__name">{{ site_name }}</span></a>
+    <div class="card auth-card stack">
+      {% if messages %}
+      <div class="messages" role="status">
+        {% for m in messages %}<p class="notice notice-{{ m.level_tag|default:'info' }}">{{ m }}</p>{% endfor %}
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </div>
+    <div class="auth-below">{% block below_card %}{% endblock %}</div>
+  </main>
+{% endblock %}

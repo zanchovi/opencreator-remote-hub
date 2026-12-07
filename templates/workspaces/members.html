@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}People in {{ ws.name }} · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>People in {{ ws.name }}</h1>
+  {% if is_owner %}<div class="page-actions"><a class="btn btn-secondary" href="{% url 'workspaces:settings' ws.id %}">Settings</a></div>{% endif %}
+</div>
+<div class="stack">
+  <p>Your role here: <span class="badge badge-info">{{ membership.get_role_display }}</span>
+    {% if membership.role == "viewer" %}You can watch printers and see print history.
+    {% elif membership.role == "operator" %}You can watch, control printers and start prints.
+    {% else %}You can do everything, including managing people and printers.{% endif %}</p>
+
+  <section class="card stack">
+    <h2>Members</h2>
+    <table class="table">
+      <thead><tr><th>Person</th><th>Role</th>{% if is_owner %}<th><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for m in members %}
+        <tr>
+          <td data-label="Person">{{ m.user.label }}{% if m.user.display_name %} <span class="muted">{{ m.user.email }}</span>{% endif %}{% if m.is_me %} <span class="badge badge-muted">You</span>{% endif %}</td>
+          <td data-label="Role">
+            {% if is_owner and not m.is_personal_owner %}
+            <form method="post" action="{% url 'workspaces:member_role' ws.id m.id %}" class="row" data-autosubmit>
+              {% csrf_token %}
+              <label class="visually-hidden" for="role-{{ m.id }}">Role for {{ m.user.label }}</label>
+              <select name="role" id="role-{{ m.id }}">
+                {% for value, label in roles %}<option value="{{ value }}"{% if value == m.role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+              <noscript><button type="submit" class="btn btn-secondary btn-small">Change</button></noscript>
+            </form>
+            {% else %}{{ m.get_role_display }}{% endif %}
+          </td>
+          {% if is_owner %}
+          <td data-label="">
+            {% if not m.is_me and not m.is_personal_owner %}
+            <form method="post" action="{% url 'workspaces:member_remove' ws.id m.id %}">
+              {% csrf_token %}
+              <button data-confirm="Remove {{ m.user.label }} from {{ ws.name }}? They lose access to its printers and files." data-confirm-action="Remove" data-confirm-danger type="submit" class="btn btn-danger-outline btn-small">Remove</button>
+            </form>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% if is_owner %}
+  <section class="card stack">
+    <h2>Invite someone</h2>
+    <p>We'll make a link for them to join. {% if email_enabled %}We'll also email it to them.{% else %}Send it to them yourself, for example in a message.{% endif %}</p>
+    <form method="post" action="{% url 'workspaces:member_invite' ws.id %}" class="stack">
+      {% csrf_token %}
+      {% include "components/form_errors.html" with form=invite_form %}
+      {% include "components/field.html" with field=invite_form.email %}
+      {% include "components/field.html" with field=invite_form.role %}
+      <button type="submit" class="btn btn-primary">Create invite</button>
+    </form>
+  </section>
+
+  <section class="card stack">
+    <h2>Pending invites</h2>
+    {% if invites %}
+    <table class="table">
+      <thead><tr><th>Email</th><th>Role</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+      {% for inv in invites %}
+        <tr>
+          <td data-label="Email">{{ inv.email }}</td>
+          <td data-label="Role">{{ inv.get_role_display }}</td>
+          <td data-label="Expires">{% if inv.expires_at < now %}<span class="badge badge-muted">Expired</span>{% else %}{{ inv.expires_at|date:"M j" }}{% endif %}</td>
+          <td data-label="">
+            <form method="post" action="{% url 'workspaces:invite_revoke' ws.id inv.id %}">
+              {% csrf_token %}
+              <button data-confirm="{% if inv.expires_at < now %}Remove the expired invite for {{ inv.email }}?{% else %}Cancel the invite for {{ inv.email }}? Their link will stop working.{% endif %}" data-confirm-action="{% if inv.expires_at < now %}Remove{% else %}Cancel invite{% endif %}" data-confirm-danger type="submit" class="btn btn-secondary btn-small">{% if inv.expires_at < now %}Remove{% else %}Cancel invite{% endif %}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">Lost an invite link? Cancel the invite and create a new one.</p>
+    {% else %}
+    <p class="muted">No pending invites.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if can_leave %}
+  <section class="card stack">
+    <h2>Leave this workspace</h2>
+    <p>You'll lose access to its printers and files. Someone will need to invite you again to come back.</p>
+    <form method="post" action="{% url 'workspaces:leave' ws.id %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">Leave {{ ws.name }}</button>
+    </form>
+  </section>
+  {% else %}
+  <p class="muted">This is your personal workspace, so you can't leave it.</p>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{% static 'js/autosubmit.js' %}" nonce="{{ request.csp_nonce }}"></script>
+{% endblock %}

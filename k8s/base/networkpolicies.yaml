@@ -1,0 +1,163 @@
+# Everything is denied by default in both directions; each policy below
+# opens one path. Enforced by k3s' embedded kube-router controller. The
+# admin-* policies for Deployment/opencreator-admin live in ../admin; the
+# policies here already admit `admin` where it is a client (postgres, emqx).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns-egress
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+# gunicorn: the default Traefik (DaemonSet in kube-system), and EMQX for the
+# JWKS (http://web.opencreator.svc:8000/.well-known/jwks.json).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: emqx
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+# web and worker. Same destinations as admin-egress (../admin); keep in step.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hub-egress
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [web, worker]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgres
+      ports:
+        - {protocol: TCP, port: 5432}
+    # The hub's MQTT connection and the EMQX REST API.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: emqx
+      ports:
+        - {protocol: TCP, port: 1883}
+        - {protocol: TCP, port: 18083}
+    # Internet only: Cloudflare R2 (443) and SES SMTP submission (587,
+    # STARTTLS; the app has no implicit-TLS setting, so no 465).
+    # Private, CGNAT, link-local and the cluster's pod/service ranges are
+    # carved out so this rule cannot reach anything in-cluster (incl. the
+    # kube API at 10.43.0.1:443) or cloud metadata.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 587}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              # admin = Deployment/opencreator-admin (../admin).
+              - {key: app.kubernetes.io/component, operator: In, values: [web, worker, admin]}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+# EMQX: Traefik on the ws listener only; the hub pods on plain MQTT and the
+# REST API. 18083 is never reachable from outside the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: emqx-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: emqx
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - {protocol: TCP, port: 8083}
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/component, operator: In, values: [web, worker, admin]}
+      ports:
+        - {protocol: TCP, port: 1883}
+        - {protocol: TCP, port: 18083}
+---
+# EMQX's only outbound path: the JWKS on web (and its wait-for-jwks init).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: emqx-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: emqx
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: web
+      ports:
+        - {protocol: TCP, port: 8000}

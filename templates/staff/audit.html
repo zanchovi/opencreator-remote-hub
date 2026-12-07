@@ -1,0 +1,16 @@
+{% extends "staff/base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Audit log</h1></div>
+<form method="get" class="row">
+  <label>Event
+    <select class="input" name="event">
+      <option value="">All events</option>
+      {% for n in names %}<option value="{{ n }}"{% if n == event %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="btn">Filter</button>
+</form>
+<div class="card">{% include "staff/partials/events.html" with events=page %}</div>
+{% include "staff/partials/pager.html" %}
+{% endblock %}

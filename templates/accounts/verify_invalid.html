@@ -1,0 +1,8 @@
+{% extends "base_auth.html" %}
+{% block title %}Link expired · {{ site_name }}{% endblock %}
+{% block content %}
+<h1>This link doesn't work</h1>
+<p>It has expired (links last 3 days) or was copied incompletely.</p>
+<p>Sign in and we'll offer to send you a fresh one.</p>
+<p><a class="btn btn-primary" href="{% url 'accounts:login' %}">Sign in</a></p>
+{% endblock %}

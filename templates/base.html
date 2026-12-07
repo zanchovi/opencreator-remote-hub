@@ -1,0 +1,106 @@
+{% load static %}<!doctype html>
+{% comment %} Site layout. Blocks: title, content, scripts (plus body, which base_auth.html replaces for the sign-in pages).
+   CSP: no inline script, no style= attributes, no inline <style>. Scripts load from /static with the nonce. {% endcomment %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171a21" media="(prefers-color-scheme: dark)">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false}'>
+  <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" nonce="{{ CSP_NONCE }}" defer></script>
+  <script type="module" src="{% static 'js/ui.js' %}" nonce="{{ CSP_NONCE }}"></script>
+</head>
+<body class="{% block body_class %}{% if user.is_authenticated %}has-tabbar{% endif %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+{% block body %}
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'dashboard:home' %}{% else %}/{% endif %}">
+        {% include "components/icon.html" with name="logo" %}<span class="brand__name">{{ site_name }}</span>
+      </a>
+      {% if user.is_authenticated %}
+        {% if current_workspace %}
+        <details class="menu ws-menu" data-menu>
+          <summary class="menu__button ws-menu__button">
+            <span class="ws-menu__text">
+              <span class="ws-menu__label">Workspace</span>
+              <span class="ws-menu__name">{{ current_workspace.name }}</span>
+            </span>
+            {% include "components/icon.html" with name="chevron" %}
+            <span class="visually-hidden">, switch workspace</span>
+          </summary>
+          <div class="menu__panel">
+            <p class="menu__heading">Switch workspace</p>
+            <ul class="menu__list" role="list">
+              {% for ws, ws_role in workspaces %}
+              <li>
+                <form method="post" action="{% url 'workspaces:switch' %}">{% csrf_token %}
+                  <input type="hidden" name="workspace_id" value="{{ ws.id }}">
+                  <input type="hidden" name="next" value="{% firstof switch_next request.get_full_path %}">
+                  <button type="submit" class="menu__item"{% if ws.id == current_workspace.id %} aria-current="true"{% endif %}>
+                    <span class="menu__item-text"><span class="truncate">{{ ws.name }}</span><span class="menu__meta">{{ ws_role|capfirst }}</span></span>
+                    {% if ws.id == current_workspace.id %}{% include "components/icon.html" with name="check" %}<span class="visually-hidden">(current)</span>{% endif %}
+                  </button>
+                </form>
+              </li>
+              {% endfor %}
+            </ul>
+            <a class="menu__item menu__item--link" href="{% url 'workspaces:list' %}">Manage workspaces</a>
+          </div>
+        </details>
+        {% endif %}
+        {% with ns=request.resolver_match.namespace un=request.resolver_match.url_name %}
+        <nav class="tabbar" aria-label="Main">
+          <a class="tabbar__link" href="{% url 'dashboard:home' %}"{% if ns == "dashboard" %} aria-current="page"{% endif %}>{% include "components/icon.html" with name="printer" %}<span>Printers</span></a>
+          <a class="tabbar__link" href="{% url 'files:list' %}"{% if ns == "files" %} aria-current="page"{% endif %}>{% include "components/icon.html" with name="file" %}<span>Files</span></a>
+          <a class="tabbar__link" href="{% url 'jobs:list' %}"{% if ns == "jobs" %} aria-current="page"{% endif %}>{% include "components/icon.html" with name="jobs" %}<span>Jobs</span></a>
+          {% if current_workspace %}<a class="tabbar__link" href="{% url 'workspaces:members' current_workspace.id %}"{% if ns == "workspaces" and un == "members" %} aria-current="page"{% endif %}>{% include "components/icon.html" with name="members" %}<span>Members</span></a>{% endif %}
+        </nav>
+        {% endwith %}
+        <details class="menu account-menu" data-menu>
+          <summary class="menu__button account-menu__button">
+            <span class="avatar" aria-hidden="true">{{ user.label|first|upper }}</span>
+            <span class="visually-hidden">Account</span>
+          </summary>
+          <div class="menu__panel menu__panel--end">
+            <p class="menu__heading">Signed in as <strong class="menu__who">{{ user.email }}</strong></p>
+            <a class="menu__item menu__item--link" href="{% url 'accounts:settings' %}">Settings</a>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+              <button type="submit" class="menu__item">Sign out</button>
+            </form>
+          </div>
+        </details>
+      {% else %}
+        <a class="btn btn-secondary btn-small site-header__login" href="{% url 'accounts:login' %}">Sign in</a>
+      {% endif %}
+    </div>
+  </header>
+  <main id="main" class="wrap page" tabindex="-1">
+    {% if messages %}
+    <div class="messages" role="status">
+      {% for m in messages %}<p class="notice notice-{{ m.level_tag|default:'info' }}">{{ m }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+{% endblock %}
+  <div class="toasts" data-toasts aria-live="polite"></div>
+  {# The shared confirmation for <form data-confirm="..."> (static/js/ui.js fills in the words). #}
+  <dialog class="dialog" data-confirm-shared aria-labelledby="confirm-shared-msg">
+    <form method="dialog" class="stack">
+      <p class="dialog__message" id="confirm-shared-msg" data-confirm-message></p>
+      <div class="dialog__actions">
+        <button class="btn btn-secondary" value="cancel" data-confirm-cancel autofocus>Cancel</button>
+        <button class="btn btn-primary" value="ok" data-confirm-ok>Confirm</button>
+      </div>
+    </form>
+  </dialog>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

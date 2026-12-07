@@ -1,0 +1,10 @@
+# Example deployment overlay, staff portal: ../../../admin plus the same
+# values as the public side (../site). Apply after ../ (make k8s-deploy).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../admin
+
+components:
+  - ../site

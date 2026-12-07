@@ -1,0 +1,172 @@
+# End-to-end stack (tests/e2e/run.sh): the real hub image as `migrate`, `web` (ROLE=public), `admin` (ROLE=admin)
+# and `worker` (the MQTT worker) on postgres; the real EMQX 5.8.9 with the production deploy/emqx config; the real
+# printer agent (opencreator-remote, mounted read-only) on python:3.8 against a fake Moonraker; local blob storage.
+#
+# Plain http/ws inside the network. SITE_URL is http://web:8000: that is the JWT iss, the host the agent pairs with,
+# and the host in pre-signed /blob URLs (the agent's download policy allows hub_url's host on a private address).
+# The test driver on the host talks to http://127.0.0.1:28000 directly (Host: 127.0.0.1:28000, allowed below) and
+# rewrites http://web:8000 URLs the hub hands out to that address; /blob signatures don't cover the host.
+# Over http Django's CSRF check is token + cookie only (Referer is only checked on https); the driver still sends a
+# Referer like a browser, and CSRF_TRUSTED_ORIGINS lists the driver's origins for completeness.
+# Host ports are bound to 127.0.0.1 only and offset by 20000 so they don't clash with a dev stack.
+name: ocr-e2e
+
+x-hub: &hub
+  build:
+    context: ../..
+  image: ocr-hub:e2e
+  volumes:
+    - hub-data:/data
+  healthcheck:
+    disable: true
+
+x-hub-env: &hub-env
+  DJANGO_SECRET_KEY: e2e-secret-key-not-for-production-0123456789abcdef
+  SITE_URL: http://web:8000
+  DATABASE_URL: postgres://ocr:ocr-e2e-pg@postgres:5432/ocr
+  MQTT_URL: ws://emqx:8083/mqtt
+  MQTT_WS_URL: ws://localhost:28083/mqtt
+  HUB_MQTT_HOST: emqx
+  HUB_MQTT_PORT: "1883"
+  EMQX_API_URL: http://emqx:18083
+  EMQX_API_KEY: ocr-e2e
+  EMQX_API_SECRET: ocr-e2e-secret
+  CLIENT_IP_MODE: direct
+  REGISTRATION: open
+  STORAGE_BACKEND: local
+  DJANGO_ALLOWED_HOSTS: web,localhost,127.0.0.1
+  CSRF_TRUSTED_ORIGINS: http://127.0.0.1:28000,http://localhost:28000
+  WEB_CONCURRENCY: "2"
+
+services:
+  postgres:
+    image: postgres:16.10-bookworm
+    environment:
+      POSTGRES_USER: ocr
+      POSTGRES_PASSWORD: ocr-e2e-pg
+      POSTGRES_DB: ocr
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ocr -d ocr"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *hub
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py createcachetable && python manage.py ensure_setup_token"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *hub-env
+      ROLE: public
+
+  web:
+    <<: *hub
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *hub-env
+      ROLE: public
+    ports:
+      - "127.0.0.1:28000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  admin:
+    <<: *hub
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *hub-env
+      ROLE: admin
+      ADMIN_SITE_URL: http://127.0.0.1:28001
+      CSRF_TRUSTED_ORIGINS: http://127.0.0.1:28001
+    ports:
+      - "127.0.0.1:28001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  worker:
+    <<: *hub
+    command: ["python", "manage.py", "mqtt_worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      emqx:
+        condition: service_healthy
+    environment:
+      <<: *hub-env
+      ROLE: public
+
+  emqx:
+    image: emqx/emqx:5.8.9
+    depends_on:
+      web:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      SITE_URL: http://web:8000
+      EMQX_NODE__COOKIE: ocr-e2e-cookie
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ocr-e2e-dashboard
+    volumes:
+      - ../../deploy/emqx/entrypoint.sh:/entrypoint.sh:ro
+      - ../../deploy/emqx/emqx.conf:/opt/emqx/etc-template/emqx.conf:ro
+      - ./state/api_key.bootstrap:/opt/emqx/etc/api_key.bootstrap:ro
+    ports:
+      - "127.0.0.1:28083:8083"
+      - "127.0.0.1:28084:18083"
+    healthcheck:
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  fake-moonraker:
+    image: python:3.8-slim
+    command: ["python", "-u", "/srv/fake_moonraker.py"]
+    volumes:
+      - ./fake_moonraker.py:/srv/fake_moonraker.py:ro
+    ports:
+      - "127.0.0.1:27125:7125"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7125/server/info', timeout=3)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  agent:
+    image: python:3.8-slim
+    # The claim name the hub shows in Add printer step 3 is the agent's hostname.
+    hostname: e2e-printer
+    depends_on:
+      fake-moonraker:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+    # Starts idle (enabled: false); scenario 2 enables it by rewriting remote.conf, as a user would.
+    command:
+      - sh
+      - -c
+      - "mkdir -p /config /plugin-data && printf '[remote]\\nenabled: false\\n' > /config/remote.conf && exec python -u -m ocremote.agent"
+    working_dir: /
+    environment:
+      PYTHONPATH: /plugin
+      PYTHONDONTWRITEBYTECODE: "1"
+      OC_CONFIG_DIR: /config
+      OC_PLUGIN_DATA: /plugin-data
+      OC_MOONRAKER_URL: http://fake-moonraker:7125
+    volumes:
+      - ${OCR_AGENT_REPO:-../../../opencreator-remote}:/plugin:ro
+    stop_grace_period: 10s
+
+volumes:
+  hub-data:

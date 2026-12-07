@@ -1,0 +1,6 @@
+{% extends "email/base.html" %}{% block body %}
+<p>Hi,</p>
+<p>Someone tried to create a {{ site_name }} account with this email address. You already have one, so nothing was changed.</p>
+<p><a href="{{ login_url }}">Sign in</a> or, if you forgot your password, <a href="{{ reset_url }}">reset it</a>.</p>
+<p>If this wasn't you, you can ignore this email.</p>
+{% endblock %}

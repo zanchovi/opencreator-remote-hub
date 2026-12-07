@@ -1,0 +1,198 @@
+# EMQX 5.8.9, the hardened broker (docs/PROTOCOL.md section 8,
+# deploy/README-emqx.md). 5.8.9 is the last Apache-2.0 release: do not bump
+# it without the licence review and `make broker-test` described there.
+#
+# Config: ConfigMap emqx-config, generated from deploy/emqx/emqx.conf by
+# `make k8s-emqx-conf` with the JWKS endpoint
+# (http://web.opencreator.svc:8000/...) substituted, because EMQX does not
+# expand env vars in emqx.conf. The copy in base keeps the iss placeholder
+# (__SITE_URL__); the overlay replaces the ConfigMap with one whose iss is its
+# SITE_URL. That makes deploy/emqx/entrypoint.sh unnecessary here; the stock
+# entrypoint runs.
+#
+# State: retained status messages and the API key table only, on emptyDir.
+# Printers republish their status and the API key is re-bootstrapped from
+# Secret opencreator-emqx on every start, so nothing here needs a volume.
+apiVersion: v1
+kind: Service
+metadata:
+  name: emqx
+  labels:
+    app.kubernetes.io/component: emqx
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: emqx
+  ports:
+    # The hub's own connection (web, worker, admin).
+    - name: mqtt
+      port: 1883
+      targetPort: mqtt
+    # MQTT over WebSocket at /mqtt: Traefik (ingress.yaml) is the only client.
+    - name: ws
+      port: 8083
+      targetPort: ws
+    # Dashboard listener = REST API. Hub pods only; never routed or exposed.
+    - name: api
+      port: 18083
+      targetPort: api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emqx
+  labels:
+    app.kubernetes.io/component: emqx
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    # Two unclustered brokers behind one Service would split clients between
+    # them (hub on one, printers on the other). Accept a short gap instead;
+    # clients reconnect.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: emqx
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: emqx
+    spec:
+      automountServiceAccountToken: false
+      # Required: EMQX maps every EMQX_* env var onto its config, and service
+      # links would inject EMQX_PORT, EMQX_SERVICE_HOST, ... from Service emqx.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        # The image's `emqx` user; must be numeric for runAsNonRoot.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # api_key.bootstrap (`key:secret:role`, read by api_key.bootstrap_file
+        # in emqx.conf) from the same Secret keys the hub uses, so the two
+        # cannot disagree. The env names deliberately lack the EMQX_ prefix.
+        - name: api-key
+          image: emqx/emqx:5.8.9@sha256:35b46f7aa7a0d51f3959e4344221ac5ec7f948b03e43099286b6c40a07bb393b
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              case "$API_KEY$API_SECRET" in
+                *:*|*[[:space:]]*) echo "EMQX_API_KEY / EMQX_API_SECRET must not contain ':' or whitespace" >&2; exit 1 ;;
+              esac
+              umask 077
+              printf '%s:%s:administrator\n' "$API_KEY" "$API_SECRET" > /bootstrap/api_key.bootstrap
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_API_KEY}
+            - name: API_SECRET
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_API_SECRET}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi, ephemeral-storage: 1Mi}
+            limits: {cpu: 100m, memory: 64Mi, ephemeral-storage: 16Mi}
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: bootstrap, mountPath: /bootstrap}
+        # EMQX fetches the JWKS once at start and then only every
+        # refresh_interval (300 s); a failed first fetch is not retried
+        # sooner, so every login would fail for up to 5 minutes. Start only
+        # once web answers, over the same URL and Host EMQX uses.
+        - name: wait-for-jwks
+          image: emqx/emqx:5.8.9@sha256:35b46f7aa7a0d51f3959e4344221ac5ec7f948b03e43099286b6c40a07bb393b
+          command:
+            - sh
+            - -c
+            - |
+              deadline=$(( $(date +%s) + 600 ))
+              until curl -fsS -o /dev/null --max-time 5 http://web.opencreator.svc:8000/.well-known/jwks.json; do
+                [ "$(date +%s)" -lt "$deadline" ] || { echo "timed out waiting for the hub JWKS" >&2; exit 1; }
+                sleep 3
+              done
+          resources:
+            requests: {cpu: 10m, memory: 16Mi, ephemeral-storage: 1Mi}
+            limits: {cpu: 100m, memory: 64Mi, ephemeral-storage: 16Mi}
+          securityContext: *containerSecurity
+      containers:
+        - name: emqx
+          # Tag AND multi-arch index digest are pinned; bump both together
+          # (`docker buildx imagetools inspect emqx/emqx:<tag>`).
+          image: emqx/emqx:5.8.9@sha256:35b46f7aa7a0d51f3959e4344221ac5ec7f948b03e43099286b6c40a07bb393b
+          ports:
+            - {name: mqtt, containerPort: 1883}
+            - {name: ws, containerPort: 8083}
+            - {name: api, containerPort: 18083}
+          env:
+            # Matches node.name in emqx.conf. Without it the image entrypoint
+            # names the node after the pod IP.
+            - name: EMQX_NODE__NAME
+              value: emqx@127.0.0.1
+            - name: EMQX_NODE__COOKIE
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_NODE_COOKIE}
+            - name: EMQX_DASHBOARD__DEFAULT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_DASHBOARD_PASSWORD}
+          # GET /status on the dashboard listener: 200 once the node is up.
+          startupProbe:
+            httpGet: &status
+              path: /status
+              port: api
+            periodSeconds: 2
+            failureThreshold: 60
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: *status
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: *status
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              # >= the emptyDir sizeLimits below plus container logs.
+              ephemeral-storage: 1Gi
+          # Verified with 5.8.9 under --read-only, uid 1000, all capabilities
+          # dropped: only data, log and /tmp need to be writable.
+          securityContext: *containerSecurity
+          volumeMounts:
+            - {name: config, mountPath: /opt/emqx/etc/emqx.conf, subPath: emqx.conf, readOnly: true}
+            - {name: bootstrap, mountPath: /opt/emqx/etc/api_key.bootstrap, subPath: api_key.bootstrap, readOnly: true}
+            - {name: data, mountPath: /opt/emqx/data}
+            - {name: log, mountPath: /opt/emqx/log}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap:
+            name: emqx-config
+            defaultMode: 0444
+        - name: bootstrap
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: data
+          emptyDir: {sizeLimit: 512Mi}
+        # The image logs to the console; this stays empty unless file logging
+        # is turned on.
+        - name: log
+          emptyDir: {sizeLimit: 64Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}

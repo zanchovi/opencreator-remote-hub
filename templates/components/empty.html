@@ -1,0 +1,7 @@
+{% comment %} Usage: {% include "components/empty.html" with title="No files yet" text="One line: what goes here and why." action_url=... action_label="Upload a file" %}
+   An empty state is onboarding: say what belongs here, and offer the action that creates the first one. {% endcomment %}
+<div class="empty">
+  <h2 class="empty__title">{{ title }}</h2>
+  {% if text %}<p class="empty__text">{{ text }}</p>{% endif %}
+  {% if action_url %}<a class="btn btn-primary" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+</div>

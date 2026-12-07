@@ -1,0 +1,159 @@
+# ROLE=public: everything users and printers touch, and the JWKS EMQX
+# verifies tokens with. One replica (validation deployment; pvc.yaml explains
+# the single-node limitation), so there is no PodDisruptionBudget:
+# minAvailable 1 of 1 would block node drains.
+#
+# No registry, pull secret or node pinning here: a deployment overlay adds
+# them (../overlays/example).
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/component: web
+spec:
+  selector:
+    app.kubernetes.io/component: web
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/component: web
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    # The new pod lands on the same node (hub-data's local-path volume is
+    # node-bound), so it can mount hub-data next to the old one: no gap in
+    # service.
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+    spec:
+      automountServiceAccountToken: false
+      # Required, not just tidy: a Service named `emqx` would otherwise inject
+      # EMQX_* variables into every pod, and EMQX reads EMQX_* as config.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Migrations, the cache table, and (while no staff user exists) a
+        # fresh first-admin setup link, printed to this container's log:
+        #   kubectl -n opencreator logs deploy/web -c release
+        # Only this Deployment migrates; worker and opencreator-admin wait.
+        - name: release
+          image: opencreator-remote-hub
+          command:
+            - sh
+            - -c
+            - python manage.py migrate --noinput && python manage.py createcachetable && python manage.py ensure_setup_token
+          envFrom: &hubEnvFrom
+            - secretRef: {name: opencreator-django}
+            - secretRef: {name: opencreator-r2}
+            - secretRef: {name: opencreator-smtp}
+            # Last, so its DEFAULT_FROM_EMAIL wins over one in the smtp
+            # Secret.
+            - configMapRef: {name: hub-config}
+          env: &hubEnv
+            # URL-safe (openssl rand -hex 32): it is embedded in DATABASE_URL.
+            - name: APP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: opencreator-postgres, key: APP_DB_PASSWORD}
+            - name: DATABASE_URL
+              value: postgres://app:$(APP_DB_PASSWORD)@postgres:5432/app
+            # Only the API key pair from opencreator-emqx; the node cookie and
+            # dashboard password stay out of the hub's environment.
+            - name: EMQX_API_KEY
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_API_KEY}
+            - name: EMQX_API_SECRET
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_API_SECRET}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi, ephemeral-storage: 16Mi}
+            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 256Mi}
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts: &hubMounts
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      containers:
+        - name: web
+          image: opencreator-remote-hub
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom: *hubEnvFrom
+          env: *hubEnv
+          # Probes must send an allowed Host (ALLOWED_HOSTS would 400 the pod
+          # IP) and X-Forwarded-Proto so nothing redirects to https. /healthz
+          # is exempt from the Cloudflare origin-secret gate. The Host is the
+          # overlay's hub-site HOST (../components/site).
+          startupProbe:
+            httpGet: &healthz
+              path: /healthz
+              port: http
+              httpHeaders:
+                - {name: Host, value: hub.example.com}
+                - {name: X-Forwarded-Proto, value: https}
+            periodSeconds: 2
+            failureThreshold: 30
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: *healthz
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: *healthz
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            # Let Traefik drop this endpoint before gunicorn gets SIGTERM.
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+          securityContext: *containerSecurity
+          volumeMounts: *hubMounts
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: hub-data
+        # Uploads go browser -> R2 directly (pre-signed URLs), so the app
+        # spools little here.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi

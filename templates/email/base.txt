@@ -1,0 +1,6 @@
+{% autoescape off %}{% block body %}{% endblock %}
+
+--
+{{ site_name }}
+{{ site_url }}
+{% endautoescape %}

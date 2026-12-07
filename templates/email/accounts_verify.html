@@ -1,0 +1,6 @@
+{% extends "email/base.html" %}{% block body %}
+<p>Hi {{ name }},</p>
+<p>Please confirm your email address for {{ site_name }}.</p>
+<p><a href="{{ verify_url }}">Confirm my email</a></p>
+<p>The link works for {{ days }} days. If you didn't create an account, you can ignore this email.</p>
+{% endblock %}

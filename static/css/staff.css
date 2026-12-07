@@ -1,0 +1,18 @@
+/* Staff portal: a distinct accent so it is never mistaken for the user side. */
+body.staff { --staff-accent: #b4232a; --staff-accent-ink: #fff; }
+.staff-header { background: var(--staff-accent); color: var(--staff-accent-ink); border-bottom: 4px solid #5c0f13; }
+.staff-header__inner { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: .75rem 1.25rem; max-width: 72rem; margin: 0 auto; }
+.staff-header__brand { margin: 0; font-weight: 600; }
+.staff-header__tag { background: #fff; color: var(--staff-accent); padding: .1rem .5rem; border-radius: .25rem; text-transform: uppercase; letter-spacing: .05em; font-size: .8rem; margin-right: .5rem; }
+.staff-nav { display: flex; flex-wrap: wrap; gap: 1rem; flex: 1; }
+.staff-nav a, .staff-header a { color: var(--staff-accent-ink); }
+.staff-header__logout { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.staff-header__logout .btn, .staff-header__logout .btn:hover { background: transparent; color: var(--staff-accent-ink); border-color: var(--staff-accent-ink); }
+.staff-header__logout .btn:hover { background: rgb(255 255 255 / 15%); }
+.staff-main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+.staff-auth__card { max-width: 28rem; margin: 2rem auto; }
+.staff-qr { display: block; margin: 0 auto; background: #fff; padding: .5rem; }
+.staff-codes { columns: 2; list-style: none; padding: 0; font-size: 1.1rem; }
+.staff-stat { font-size: 2rem; font-weight: 600; margin: 0; }
+.badge--staff { background: var(--staff-accent); color: var(--staff-accent-ink); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

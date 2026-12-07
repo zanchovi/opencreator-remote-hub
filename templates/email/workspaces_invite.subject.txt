@@ -1,0 +1,1 @@
+{% autoescape off %}You're invited to a workspace on {{ site_name }}{% endautoescape %}

@@ -1,0 +1,6 @@
+{% extends "email/base.html" %}
+{% block body %}
+<p><strong>{{ printer_name }}</strong> has been offline for more than 5 minutes.</p>
+<p><a href="{{ printer_url }}">Open the printer page</a></p>
+<p>You get this because of your notification settings. <a href="{{ settings_url }}">Change them any time</a>.</p>
+{% endblock %}

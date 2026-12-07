@@ -1,0 +1,23 @@
+# DATA_DIR (/data) of web, worker, opencreator-admin and the release step:
+# the MQTT and API signing keys (keys/), state.json and blob_hmac.key. They
+# must be the SAME files in every pod, so there is exactly one volume.
+#
+# local-path is ReadWriteOnce, and RWO is per node, not per pod: every pod
+# that mounts this claim must run on the node the volume lives on (local-path
+# gives the PV a node affinity, and an overlay may pin the pods explicitly).
+# That is the single-node limitation in ../README.md: if that node is down,
+# the hub is down.
+#
+# Holds private keys: back it up like a secret (../README.md, Backups).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hub-data
+  labels:
+    app.kubernetes.io/component: hub-data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

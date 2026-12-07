@@ -1,0 +1,114 @@
+# Fills every host in ../../base and ../../admin from ConfigMap hub-site,
+# which the overlay provides (../../overlays/example/site/hub-site.yaml):
+#
+#   HOST                the public host, e.g. hub.example.com
+#   ADMIN_HOST          the staff portal's tailnet name, e.g.
+#                       hub-admin.example.ts.net; its first label is the
+#                       Tailscale device name
+#   DEFAULT_FROM_EMAIL  the From header of every email the hub sends
+#
+# The overlay must add hub-site BEFORE this component runs (list it as a
+# resource of the overlay's own site component, ahead of this one), and mark
+# it `config.kubernetes.io/local-config: "true"` so it is never applied.
+#
+# The same component serves both kustomizations: a target that is not in the
+# build (admin-config in base, Ingress/web in admin) selects nothing and is
+# skipped. hub-config is rendered identically by both, so its hash agrees.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+replacements:
+  # ----------------------------------------------------------- HOST, whole
+  - source: &host
+      kind: ConfigMap
+      name: hub-site
+      fieldPath: data.HOST
+    targets:
+      - select: {kind: Ingress, name: web}
+        fieldPaths: &ingressHostPaths
+          - metadata.annotations.[external-dns.alpha.kubernetes.io/hostname]
+          - spec.tls.0.hosts.0
+          - spec.rules.0.host
+      - select: {kind: Ingress, name: mqtt}
+        fieldPaths: *ingressHostPaths
+      - select: {kind: Certificate, name: opencreator}
+        fieldPaths:
+          - spec.dnsNames.0
+      - select: {kind: Deployment, name: web}
+        fieldPaths: &probeHostPaths
+          - spec.template.spec.containers.[name=web].startupProbe.httpGet.httpHeaders.[name=Host].value
+          - spec.template.spec.containers.[name=web].readinessProbe.httpGet.httpHeaders.[name=Host].value
+          - spec.template.spec.containers.[name=web].livenessProbe.httpGet.httpHeaders.[name=Host].value
+  # Host(`<HOST>`)
+  - source: *host
+    targets:
+      - select: {kind: IngressRoute, name: web-http-redirect}
+        fieldPaths:
+          - spec.routes.0.match
+        options: {delimiter: "`", index: 1}
+  # https://<HOST>
+  - source: *host
+    targets:
+      - select: {kind: ConfigMap, name: hub-config}
+        fieldPaths:
+          - data.SITE_URL
+        options: {delimiter: "//", index: 1}
+  # wss://<HOST>/mqtt
+  - source: *host
+    targets:
+      - select: {kind: ConfigMap, name: hub-config}
+        fieldPaths:
+          - data.MQTT_URL
+          - data.MQTT_WS_URL
+        options: {delimiter: "/", index: 2}
+  # <HOST>,web,web.opencreator.svc
+  - source: *host
+    targets:
+      - select: {kind: ConfigMap, name: hub-config}
+        fieldPaths:
+          - data.DJANGO_ALLOWED_HOSTS
+        options: {delimiter: ",", index: 0}
+
+  # ----------------------------------------------------- ADMIN_HOST, whole
+  - source: &adminHost
+      kind: ConfigMap
+      name: hub-site
+      fieldPath: data.ADMIN_HOST
+    targets:
+      - select: {kind: ConfigMap, name: admin-config}
+        fieldPaths:
+          - data.DJANGO_ALLOWED_HOSTS
+      - select: {kind: Deployment, name: opencreator-admin}
+        fieldPaths: *probeHostPaths
+  # https://<ADMIN_HOST>
+  - source: *adminHost
+    targets:
+      - select: {kind: ConfigMap, name: hub-config}
+        fieldPaths:
+          - data.ADMIN_SITE_URL
+        options: {delimiter: "//", index: 1}
+      - select: {kind: ConfigMap, name: admin-config}
+        fieldPaths:
+          - data.ADMIN_SITE_URL
+          - data.CSRF_TRUSTED_ORIGINS
+        options: {delimiter: "//", index: 1}
+  # The Tailscale device name: the first label of ADMIN_HOST.
+  - source:
+      kind: ConfigMap
+      name: hub-site
+      fieldPath: data.ADMIN_HOST
+      options: {delimiter: ".", index: 0}
+    targets:
+      - select: {kind: Ingress, name: opencreator-admin}
+        fieldPaths:
+          - spec.tls.0.hosts.0
+
+  # ---------------------------------------------------- DEFAULT_FROM_EMAIL
+  - source:
+      kind: ConfigMap
+      name: hub-site
+      fieldPath: data.DEFAULT_FROM_EMAIL
+    targets:
+      - select: {kind: ConfigMap, name: hub-config}
+        fieldPaths:
+          - data.DEFAULT_FROM_EMAIL

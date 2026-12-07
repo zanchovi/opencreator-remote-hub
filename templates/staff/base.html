@@ -1,0 +1,36 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Staff{% endblock %} · Staff portal · {{ site_name }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/staff.css' %}">
+</head>
+<body class="staff">
+  <header class="staff-header">
+    <div class="staff-header__inner">
+      <p class="staff-header__brand"><span class="staff-header__tag">Staff portal</span> {{ site_name }}</p>
+      {% if user.is_authenticated %}
+      <nav class="staff-nav" aria-label="Staff portal">
+        <a href="{% url 'staff:overview' %}">Overview</a>
+        <a href="{% url 'staff:users' %}">Users</a>
+        <a href="{% url 'staff:invites' %}">Invites</a>
+        <a href="{% url 'staff:workspaces' %}">Workspaces</a>
+        <a href="{% url 'staff:devices' %}">Devices</a>
+        <a href="{% url 'staff:audit' %}">Audit log</a>
+      </nav>
+      <form method="post" action="{% url 'staff:logout' %}" class="staff-header__logout">{% csrf_token %}
+        <span class="staff-header__who">{{ user.email }}</span>
+        <button type="submit" class="btn btn-secondary">Log out</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <main class="page staff-main stack">
+    {% for m in messages %}<p class="notice{% if m.level_tag == "error" %} notice-error{% endif %}" role="status">{{ m }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

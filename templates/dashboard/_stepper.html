@@ -1,0 +1,6 @@
+{# Add-printer progress. step: 1 or 2 (both on the first page) or 3. #}
+<ol class="stepper" role="list" aria-label="Steps">
+  <li class="stepper__step{% if step >= 3 %} is-done{% else %} is-current{% endif %}"{% if step < 3 %} aria-current="step"{% endif %}><span class="stepper__num" aria-hidden="true">1</span><span class="stepper__label">On your printer</span></li>
+  <li class="stepper__step{% if step >= 3 %} is-done{% else %} is-current{% endif %}"><span class="stepper__num" aria-hidden="true">2</span><span class="stepper__label">Enter the code</span></li>
+  <li class="stepper__step{% if step >= 3 %} is-current{% endif %}"{% if step >= 3 %} aria-current="step"{% endif %}><span class="stepper__num" aria-hidden="true">3</span><span class="stepper__label">Confirm</span></li>
+</ol>

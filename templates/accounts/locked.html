@@ -1,0 +1,12 @@
+{% extends "base_auth.html" %}
+{% block title %}Too many tries · {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Too many tries</h1>
+<p>Sign-in is paused for this account after several wrong passwords. This keeps it safe from guessing.</p>
+<p>Please wait about an hour, then try again.</p>
+{% if email_enabled %}<p>Forgot your password? <a href="{% url 'accounts:password_reset' %}">Reset it by email</a>.</p>
+{% else %}<p>Forgot your password? Ask the person who runs this hub to reset it for you.</p>{% endif %}
+{% endblock %}
+{% block below_card %}
+<p><a href="{% url 'accounts:login' %}">Back to sign in</a></p>
+{% endblock %}

@@ -1,0 +1,70 @@
+# Shared by ../../base (public hub, worker) and ../../admin (staff portal, over
+# Tailscale): ConfigMap hub-config and the image name. Both kustomizations
+# render the same `hub-config-<hash>` object, so the deployments cannot drift
+# apart on URLs, broker or image; ../../admin layers ConfigMap admin-config on
+# top for the few values that differ.
+#
+# The hosts and the From address below are placeholders. A deployment
+# overlay (../../overlays/example) sets the real ones through ConfigMap
+# hub-site and ../site (kustomize replacements), and sets the registry and
+# tag with its own `images` entry.
+#
+# Changing anything here changes the hash and rolls web, worker and
+# opencreator-admin: apply BOTH overlay kustomizations, base side first
+# (make k8s-deploy).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Non-secret settings only (config/settings.py has the full list). Secrets are
+# created out-of-band from git-ignored k8s/secrets/*.env (../../README.md).
+configMapGenerator:
+  - name: hub-config
+    literals:
+      # public: staff routes are not mounted at all. The admin Deployment
+      # overrides this with ROLE=admin. The worker runs ROLE=public too.
+      - ROLE=public
+      - DATA_DIR=/data
+      # The public host (hub-site HOST): browsers, printers. web /
+      # web.opencreator.svc: the Host EMQX sends when it fetches the JWKS
+      # over the pod network.
+      - DJANGO_ALLOWED_HOSTS=hub.example.com,web,web.opencreator.svc
+      # The public origin, in every deployment: JWT iss (EMQX checks it
+      # against the overlay's emqx.conf; `make k8s-check` keeps them equal),
+      # links in emails. No trailing slash.
+      - SITE_URL=https://hub.example.com
+      # Staff portal origin (tailnet only), for links in staff emails.
+      - ADMIN_SITE_URL=https://hub-admin.example.ts.net
+      - REGISTRATION=invite
+      # MQTT over WSS through Cloudflare and Traefik to EMQX's ws listener.
+      - MQTT_URL=wss://hub.example.com/mqtt
+      - MQTT_WS_URL=wss://hub.example.com/mqtt
+      # The hub's own broker connection and the EMQX REST API: Service emqx,
+      # plain TCP inside the namespace (NetworkPolicy emqx-ingress).
+      - HUB_MQTT_HOST=emqx
+      - HUB_MQTT_PORT=1883
+      - EMQX_API_URL=http://emqx:18083
+      # Cloudflare R2. Endpoint, bucket, region and keys are in Secret
+      # opencreator-r2.
+      - STORAGE_BACKEND=s3
+      # SMTP credentials come from Secret opencreator-smtp, which may also
+      # carry a DEFAULT_FROM_EMAIL. This value (hub-site DEFAULT_FROM_EMAIL)
+      # wins because hub-config is loaded AFTER that Secret (envFrom: the
+      # later source wins).
+      - DEFAULT_FROM_EMAIL=OpenCreator Remote <noreply@example.com>
+      # Behind Cloudflare's proxy: the app 403s any request without the
+      # X-Origin-Secret header (CLOUDFLARE_ORIGIN_SECRET in Secret
+      # opencreator-django; /healthz and /.well-known/jwks.json exempt) and
+      # takes the client address from CF-Connecting-IP.
+      - CLIENT_IP_MODE=cloudflare
+      - TRUSTED_PROXY_CIDRS=10.42.0.0/16
+      - FORWARDED_ALLOW_IPS=10.42.0.0/16
+      - WEB_CONCURRENCY=2
+      - GUNICORN_THREADS=4
+
+# Manifests use the logical name opencreator-remote-hub. The overlay's own
+# `images` entry sets the registry (newName) and the tag (`make k8s-set-tag
+# K8S_TAG=...`). Never deploy a floating tag; the deploy gate refuses
+# CHANGE-ME.
+images:
+  - name: opencreator-remote-hub
+    newTag: "CHANGE-ME"

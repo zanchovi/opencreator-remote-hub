@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Jobs · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Jobs</h1>
+    <p class="muted">{{ workspace.name }}{% if device %} · {{ device.name }}{% endif %}</p>
+  </div>
+</div>
+{% if devices %}
+<form method="get" class="grid narrow" data-autosubmit>
+  <div class="field">
+    <label for="job-device">Printer</label>
+    <select id="job-device" name="device">
+      <option value="">All printers</option>
+      {% for d in devices %}<option value="{{ d.id }}"{% if device and d.id == device.id %} selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="job-status">Status</label>
+    <select id="job-status" name="status">
+      {% for value, text in status_choices %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><button class="btn btn-secondary" type="submit">Filter</button></noscript>
+</form>
+{% endif %}
+{% if rows %}
+<section class="card">
+  <table class="table">
+    <thead><tr><th>File</th><th>Printer</th><th>Action</th><th>Status</th><th>Sent by</th><th>Sent</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td data-label="File"><a href="{% url 'jobs:detail' r.job.id %}">{{ r.job.filename }}</a></td>
+        <td data-label="Printer">{{ r.job.device.name }}</td>
+        <td data-label="Action">{{ r.job.get_action_display }}</td>
+        <td data-label="Status">{% include "jobs/_status.html" with job=r.job label=r.label badge=r.badge terminal=r.terminal failed=r.failed description=r.description %}</td>
+        <td data-label="Sent by">{% if r.job.created_by %}{{ r.job.created_by.label }}{% else %}<span class="muted">Former member</span>{% endif %}</td>
+        <td data-label="Sent"><time datetime="{{ r.job.created_at|date:'c' }}">{{ r.job.created_at|date:"M j, Y H:i" }}</time></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+  {% url 'files:list' as files_url %}
+  {% if status or device %}
+  {% include "components/empty.html" with title="No matching jobs" text="Nothing matches these filters. Choose All to see every job." %}
+  {% else %}
+  {% include "components/empty.html" with title="No jobs yet" text="Send a file to a printer from the Files page." action_url=files_url action_label="Go to Files" %}
+  {% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{% static 'js/autosubmit.js' %}" nonce="{{ request.csp_nonce }}"></script>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "staff/base.html" %}
+{% block title %}{{ u.email }}{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ u.email }}</h1>
+  <p><a href="{% url 'staff:users' %}">All users</a></p></div>
+{% if reset_link %}
+<div class="notice">
+  <p>Reset link (shown once, valid for a limited time):</p>
+  <p><input class="input" type="text" readonly value="{{ reset_link }}" aria-label="Password reset link" size="80"></p>
+</div>
+{% endif %}
+<section class="card"><dl class="kv">
+  <dt>Name</dt><dd>{{ u.display_name|default:"-" }}</dd>
+  <dt>Status</dt><dd>{% if u.is_active %}<span class="badge badge-ok">Active</span>{% else %}<span class="badge badge-danger">Deactivated</span>{% endif %}
+    {% if u.is_staff %}<span class="badge badge-info">Staff</span>{% endif %}</dd>
+  <dt>Joined</dt><dd>{{ u.date_joined|date:"Y-m-d H:i" }}</dd>
+  <dt>Email verified</dt><dd>{{ u.email_verified_at|date:"Y-m-d H:i"|default:"No" }}</dd>
+</dl></section>
+<section class="card stack"><h2>Actions</h2>
+  <div class="row">
+    {% if u.is_active %}
+    <form method="post" action="{% url 'staff:user_deactivate' u.pk %}">{% csrf_token %}<button class="btn btn-danger" type="submit">Deactivate</button></form>
+    {% else %}
+    <form method="post" action="{% url 'staff:user_reactivate' u.pk %}">{% csrf_token %}<button class="btn" type="submit">Reactivate</button></form>
+    {% endif %}
+    {% if u.is_staff %}
+    <form method="post" action="{% url 'staff:user_remove_staff' u.pk %}">{% csrf_token %}<button class="btn" type="submit">Remove staff access</button></form>
+    {% else %}
+    <form method="post" action="{% url 'staff:user_make_staff' u.pk %}">{% csrf_token %}<button class="btn" type="submit">Make staff</button></form>
+    {% endif %}
+    {% if email_enabled %}
+    <form method="post" action="{% url 'staff:user_send_reset' u.pk %}">{% csrf_token %}<button class="btn" type="submit">Send password reset</button></form>
+    {% endif %}
+  </div>
+  <form method="post" action="{% url 'staff:user_reset_link' u.pk %}" class="stack">{% csrf_token %}
+    <label for="reset-reason">Reason for a reset link (kept in the audit log)</label>
+    <input class="input" id="reset-reason" type="text" name="reason" required minlength="3" maxlength="200"
+      value="{{ reset_form.reason.value|default:'' }}"{% if reset_form.reason.errors %} aria-invalid="true" aria-describedby="reset-reason-error"{% endif %}>
+    {% if reset_form.reason.errors %}<p class="notice notice-error" id="reset-reason-error">{{ reset_form.reason.errors|join:" " }}</p>{% endif %}
+    <div class="row"><button class="btn" type="submit">Copy reset link</button></div>
+  </form>
+</section>
+<section class="card stack"><h2>Workspaces</h2>
+<table class="table"><thead><tr><th>Workspace</th><th>Role</th></tr></thead><tbody>
+  {% for m in memberships %}<tr><td><a href="{% url 'staff:workspace_detail' m.workspace_id %}">{{ m.workspace.name }}</a></td><td>{{ m.role }}</td></tr>
+  {% empty %}<tr><td colspan="2" class="muted">No memberships.</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="card stack"><h2>Devices</h2>
+<table class="table"><thead><tr><th>Name</th><th>Workspace</th><th>Online</th></tr></thead><tbody>
+  {% for d in devices %}<tr><td>{{ d.name }}</td><td>{{ d.workspace.name }}</td><td>{% if d.online %}Yes{% else %}No{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="3" class="muted">No devices.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

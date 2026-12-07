@@ -1,0 +1,88 @@
+# Two Ingresses for one host, both on Traefik's websecure entrypoint with
+# opencreator-tls:
+#   web   /       -> Service web:8000   (the hub)
+#   mqtt  /mqtt   -> Service emqx:8083  (MQTT over WebSocket, EMQX ws listener)
+# Traefik orders routers by rule length, so /mqtt wins over /. They are
+# separate so a middleware added to web later (body limit, rate limit) cannot
+# end up on /mqtt: nothing may buffer the WebSocket. Neither has one now.
+#
+# Both carry the same external-dns annotations: external-dns reads every
+# Ingress's hosts, and two different `cloudflare-proxied` values for one name
+# would make it flap.
+#
+# hub.example.com is a placeholder: the overlay's hub-site HOST replaces every
+# occurrence here (../components/site).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: hub.example.com
+    # Orange cloud: the record points at Cloudflare, which connects to the
+    # edge nodes over TLS (SSL mode Full (strict)) and proxies WebSockets.
+    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [hub.example.com]
+      secretName: opencreator-tls
+  rules:
+    - host: hub.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mqtt
+  # Identical to Ingress/web's (see the top of this file). No
+  # router.middlewares annotation: nothing may buffer the WebSocket.
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: hub.example.com
+    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # Traefik ranks routers by rule length, and Path(`/mqtt`) is shorter than Ingress/web's PathPrefix(`/`),
+    # so without this the catch-all wins and /mqtt reaches gunicorn instead of EMQX.
+    traefik.ingress.kubernetes.io/router.priority: "1000"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [hub.example.com]
+      secretName: opencreator-tls
+  rules:
+    - host: hub.example.com
+      http:
+        paths:
+          # EMQX serves MQTT only at websocket.mqtt_path = "/mqtt".
+          - path: /mqtt
+            pathType: Exact
+            backend:
+              service:
+                name: emqx
+                port:
+                  name: ws
+---
+# Plain-HTTP requests get a 308 to https and never reach the app.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: web-http-redirect
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: Host(`hub.example.com`)
+      middlewares:
+        - name: redirect-https
+      services:
+        - {name: web, port: http}

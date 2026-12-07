@@ -1,0 +1,9 @@
+{% extends "email/base.txt" %}{% block body %}Hi,
+
+Someone tried to create a {{ site_name }} account with this email address. You already have one, so nothing was changed.
+
+Sign in: {{ login_url }}
+Forgot your password? Reset it here: {{ reset_url }}
+
+If this wasn't you, you can ignore this email.
+{% endblock %}

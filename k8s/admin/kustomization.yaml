@@ -1,0 +1,48 @@
+# Staff portal, reachable ONLY over Tailscale at https://<ADMIN_HOST>/staff/
+# (../README.md). hub-admin.example.ts.net below is a placeholder: the
+# overlay's hub-site ADMIN_HOST replaces it (../components/site).
+# Separate from ../base on purpose: the public Deployment runs ROLE=public
+# and has no staff routes at all; this one runs the same image with
+# ROLE=admin and has no route from the internet.
+#
+# Apply AFTER ../base (it needs the namespace, Postgres, EMQX, hub-data, the
+# Secrets and the default-deny / DNS NetworkPolicies from there, and its
+# initContainer waits for web's release step). `make k8s-deploy` does both.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: opencreator
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: opencreator
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - admin.yaml
+  - ingress.yaml
+  - networkpolicies.yaml
+
+# ConfigMap hub-config (identical object to the one ../base renders) and the
+# image tag: one definition for every deployment.
+components:
+  - ../components/app-config
+
+# Only what differs from hub-config. The Deployment loads this AFTER
+# hub-config, and for a key present in both the later envFrom source wins.
+configMapGenerator:
+  - name: admin-config
+    literals:
+      # Staff portal (TOTP required) plus every public route.
+      - ROLE=admin
+      - DJANGO_ALLOWED_HOSTS=hub-admin.example.ts.net
+      - ADMIN_SITE_URL=https://hub-admin.example.ts.net
+      - CSRF_TRUSTED_ORIGINS=https://hub-admin.example.ts.net
+      # No Cloudflare in this path. The Tailscale proxy pod (10.42.x.x) sets
+      # X-Forwarded-For to the tailnet address of the client (100.x.y.z) and
+      # overwrites whatever the client sent; skipping the pod network leaves
+      # exactly that address. CLOUDFLARE_ORIGIN_SECRET still arrives from
+      # opencreator-django and is ignored in proxy mode.
+      - CLIENT_IP_MODE=proxy
+      - TRUSTED_PROXY_CIDRS=10.42.0.0/16

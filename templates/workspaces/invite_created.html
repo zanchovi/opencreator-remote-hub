@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Invite ready · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Invite ready</h1></div>
+<div class="card stack">
+  <p>{% if emailed %}We emailed an invite to <strong>{{ invite.email }}</strong>. You can also send them this link yourself:{% else %}Send this link to <strong>{{ invite.email }}</strong>, for example in a message:{% endif %}</p>
+  <label for="invite-link">Invite link</label>
+  <input id="invite-link" type="text" readonly value="{{ invite_url }}" data-copy>
+  {% if link_is_bearer %}
+  <p class="notice notice-warning" role="alert"><strong>Anyone with this link can join as {{ invite.get_role_display|lower }}. Send it only to {{ invite.email }}.</strong> This hub doesn't confirm email addresses, so whoever has the link can use it.</p>
+  {% endif %}
+  <p class="muted">They'll join as {{ invite.get_role_display|lower }}. The link works for 7 days, only for that email address. Copy it now: for safety, we can't show it again.</p>
+  <p><a class="btn btn-primary" href="{% url 'workspaces:members' ws.id %}">Back to people</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Sign in{% endblock %} · Staff portal · {{ site_name }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/staff.css' %}">
+</head>
+<body class="staff staff-auth">
+  <header class="staff-header"><div class="staff-header__inner">
+    <p class="staff-header__brand"><span class="staff-header__tag">Staff portal</span> {{ site_name }}</p>
+  </div></header>
+  <main class="staff-auth__card card stack">
+    <h1>{% block heading %}Sign in{% endblock %}</h1>
+    {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

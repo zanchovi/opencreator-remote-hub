@@ -1,0 +1,4 @@
+<div id="job-status-{{ job.id }}"{% if not terminal %} hx-get="{% url 'jobs:status' job.id %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <span class="badge {{ badge }}">{{ label }}</span>
+  {% if failed and description %}<p class="muted">{{ description }}</p>{% endif %}
+</div>

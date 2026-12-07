@@ -1,0 +1,9 @@
+{% extends "email/base.html" %}{% block body %}
+<p>Hi,</p>
+<p>You've been invited to join a workspace on {{ site_name }} as {{ role|lower }}.</p>
+<p>Invited by: &ldquo;{{ inviter }}&rdquo;<br>
+Workspace: &ldquo;{{ workspace_name }}&rdquo;</p>
+<p><a href="{{ invite_url }}">Join the workspace</a></p>
+<p>You'll be asked to sign in, or to create an account with this email address. The link works for {{ days }} days.
+If you weren't expecting this, you can ignore this email.</p>
+{% endblock %}

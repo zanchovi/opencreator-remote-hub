@@ -1,0 +1,12 @@
+{% extends "base_auth.html" %}
+{% block title %}Setup link · {{ site_name }}{% endblock %}
+{% block content %}
+{% if used %}
+<h1>This setup link was already used</h1>
+<p>This setup link was already used. Sign in instead.</p>
+<a class="btn btn-primary" href="{% url 'accounts:login' %}">Sign in</a>
+{% else %}
+<h1>This setup link doesn't work</h1>
+<p>Check that you copied the whole link. If it still doesn't work, ask whoever installed this hub for a new one.</p>
+{% endif %}
+{% endblock %}

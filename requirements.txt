@@ -1,0 +1,18 @@
+# Top-level pins (match a sibling Django project where shared). Freeze transitives in the platform ticket.
+Django==5.2.19
+django-axes==9.1.0
+django-csp==4.0
+django-otp==1.7.5
+django-storages==1.14.6
+boto3==1.44.15
+gunicorn==27.0.1
+whitenoise==6.12.0
+psycopg[binary]==3.3.9
+dj-database-url==3.1.2
+argon2-cffi==25.1.0
+qrcode==8.2
+requests==2.34.2
+paho-mqtt==2.1.0
+PyJWT[crypto]==2.10.1
+cryptography>=44
+python-ulid==3.0.0

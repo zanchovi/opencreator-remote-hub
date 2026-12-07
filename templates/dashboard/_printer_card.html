@@ -1,0 +1,26 @@
+{% comment %} One printer on the home grid. c = apps.dashboard.status.summarize(device). live.js keeps the data-field elements
+   current; every string from the printer is set with textContent there and autoescaped here.
+   One status per card: the badge. While offline, app.css hides the (stale) job and temperatures and shows "Last seen". {% endcomment %}
+<article class="card printer-card" data-device-id="{{ c.id }}" data-device-name="{{ c.name }}" data-state="{{ c.state }}" data-online="{{ c.online|yesno:'true,false' }}"{% if c.last_seen_ms %} data-last-seen="{{ c.last_seen_ms }}"{% endif %}>
+  <div class="printer-card__head">
+    <h2 class="printer-card__name"><a class="stretched-link" href="{% url 'dashboard:printer' c.id %}">{{ c.name }}</a></h2>
+    <span class="badge badge-{{ c.state_tone }}" data-field="state">{{ c.state_label }}</span>
+  </div>
+  <p class="conn conn--offline" data-field="conn">{{ c.conn_text }}</p>
+  <p class="printer-card__message" data-field="message"{% if not c.message %} hidden{% endif %}>{{ c.message }}</p>
+
+  <div class="printer-card__job" data-show="active"{% if not c.active %} hidden{% endif %}>
+    <p class="printer-card__file" data-field="filename" title="{{ c.path }}">{{ c.filename }}</p>
+    <progress class="progress" data-field="progress" max="100" value="{{ c.progress }}" aria-label="Print progress">{{ c.progress }}%</progress>
+    <p class="printer-card__meta">
+      <span class="printer-card__pct" data-field="progress-text">{{ c.progress }}%</span>
+      <span data-field="eta-left">{% if c.eta %}{{ c.eta }} left{% endif %}</span>
+    </p>
+  </div>
+  <p class="printer-card__idle" data-show="inactive"{% if c.active %} hidden{% endif %}>Nothing printing</p>
+
+  <dl class="temps-mini">
+    <div><dt>Nozzle</dt><dd data-field="temp" data-heater="extruder">{{ c.nozzle }}</dd></div>
+    <div><dt>Bed</dt><dd data-field="temp" data-heater="heater_bed">{{ c.bed }}</dd></div>
+  </dl>
+</article>

@@ -1,0 +1,33 @@
+<section id="file-list" class="card" hx-get="{% url 'files:table' %}" hx-trigger="files-changed from:body" hx-swap="outerHTML">
+{% if files %}
+  <table class="table">
+    <thead>
+      <tr><th>Name</th><th>Size</th><th>Uploaded by</th><th>Date</th>{% if can_operate %}<th><span class="visually-hidden">Actions</span></th>{% endif %}</tr>
+    </thead>
+    <tbody>
+    {% for f in files %}
+      <tr>
+        <td data-label="Name">{{ f.filename }}{% if f.status == "pending" %} <span class="badge badge-warn">Upload incomplete</span>
+          <span class="field-help">The upload didn't finish.</span>{% endif %}</td>
+        <td data-label="Size">{{ f.size|filesizeformat }}</td>
+        <td data-label="Uploaded by">{% if f.uploaded_by %}{{ f.uploaded_by.label }}{% else %}<span class="muted">Former member</span>{% endif %}</td>
+        <td data-label="Date"><time datetime="{{ f.created_at|date:'c' }}">{{ f.created_at|date:"M j, Y H:i" }}</time></td>
+        {% if can_operate %}
+        <td data-label="">
+          <div class="stack-sm">
+            {% if f.status == "complete" %}<a class="btn btn-primary btn-small" href="{% url 'files:send' f.id %}">Send to printer</a>{% endif %}
+            <form method="post" action="{% url 'files:delete' f.id %}">
+              {% csrf_token %}
+              <button data-confirm="{% if f.status == 'complete' %}Delete {{ f.filename }}? This can't be undone.{% else %}Remove the unfinished upload of {{ f.filename }}?{% endif %}" data-confirm-action="{% if f.status == 'complete' %}Delete{% else %}Remove{% endif %}" data-confirm-danger class="btn btn-danger-outline btn-small" type="submit">{% if f.status == "complete" %}Delete{% else %}Remove{% endif %}</button>
+            </form>
+          </div>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  {% include "components/empty.html" with title="No files yet" text="No files yet. Upload a .gcode or .3mf from your slicer." %}
+{% endif %}
+</section>

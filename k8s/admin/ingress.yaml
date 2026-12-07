@@ -1,0 +1,28 @@
+# Tailscale Ingress (operator in namespace `tailscale`, IngressClass
+# `tailscale`). The operator creates a proxy StatefulSet in `tailscale` that
+# joins the tailnet as device `hub-admin` (the TLS host: the first label of
+# the overlay's hub-site ADMIN_HOST, set by ../components/site), gets a
+# Let's Encrypt certificate for <device>.<tailnet>.ts.net on the first HTTPS
+# request, terminates TLS and forwards plain HTTP to the
+# Service's ClusterIP with X-Forwarded-Proto: https and X-Forwarded-For set
+# to the client's tailnet address. Nothing here is reachable from the
+# internet: no Traefik route, no public DNS record, no Funnel annotation.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opencreator-admin
+  labels:
+    app.kubernetes.io/component: admin
+  annotations:
+    # The operator's default (PROXY_TAGS), pinned here so the tailnet ACL
+    # that grants access to this device does not depend on a Helm value.
+    tailscale.com/tags: tag:k8s
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: opencreator-admin
+      port:
+        name: http
+  tls:
+    - hosts: [hub-admin]

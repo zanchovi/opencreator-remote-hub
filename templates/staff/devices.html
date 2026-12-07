@@ -1,0 +1,20 @@
+{% extends "staff/base.html" %}
+{% block title %}Devices{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Devices</h1></div>
+<form method="get" class="row" role="search">
+  <label class="visually-hidden" for="q">Search by device or workspace</label>
+  <input class="input" id="q" type="search" name="q" value="{{ q }}" placeholder="Search by device or workspace" maxlength="80">
+  <button type="submit" class="btn">Search</button>
+</form>
+<div class="card"><table class="table">
+  <thead><tr><th>Device</th><th>Workspace</th><th>Online</th><th>Last seen</th><th>Agent</th><th>Pair IP</th><th></th></tr></thead><tbody>
+  {% for d in page %}
+  <tr><td>{{ d.name }}</td><td><a href="{% url 'staff:workspace_detail' d.workspace_id %}">{{ d.workspace.name }}</a></td>
+    <td>{% if d.online %}<span class="badge badge-ok">Online</span>{% else %}<span class="badge">Offline</span>{% endif %}</td>
+    <td>{{ d.last_seen_at|date:"Y-m-d H:i"|default:"Never" }}</td><td>{{ d.agent_version|default:"-" }}</td><td>{{ d.pair_ip|default:"-" }}</td>
+    <td><a class="btn btn-danger" href="{% url 'staff:device_revoke' d.pk %}">Revoke</a></td></tr>
+  {% empty %}<tr><td colspan="7" class="muted">No devices found.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "staff/partials/pager.html" %}
+{% endblock %}

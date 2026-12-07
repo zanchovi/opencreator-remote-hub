@@ -1,0 +1,14 @@
+{% extends "email/base.txt" %}{% block body %}Hi,
+
+You've been invited to join a workspace on {{ site_name }} as {{ role|lower }}.
+
+Invited by: "{{ inviter }}"
+Workspace: "{{ workspace_name }}"
+
+To join, open this link:
+
+{{ invite_url }}
+
+You'll be asked to sign in, or to create an account with this email address. The link works for {{ days }} days.
+If you weren't expecting this, you can ignore this email.
+{% endblock %}

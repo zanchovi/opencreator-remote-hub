@@ -1,0 +1,22 @@
+{% extends "base_auth.html" %}
+{% block title %}Create your account · {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Create your account</h1>
+{% if bad_invite %}<p class="notice notice-warning">That invite link isn't valid any more — you can still create an account.</p>{% endif %}
+{% if has_workspace_invite %}<p>You've been invited to share printers. Use the email address the invite was sent to.</p>
+{% elif invite %}<p>Your invite is valid. Fill in the form to finish.</p>{% endif %}
+<form method="post" class="stack">
+  {% csrf_token %}
+  {% if invite %}<input type="hidden" name="invite" value="{{ invite }}">{% endif %}
+  {% if winvite %}<input type="hidden" name="winvite" value="{{ winvite }}">{% endif %}
+  {% include "components/form_errors.html" with form=form %}
+  {% include "components/field.html" with field=form.email %}
+  {% include "components/field.html" with field=form.display_name %}
+  {% include "components/field.html" with field=form.password1 %}
+  {% include "components/field.html" with field=form.password2 %}
+  <button type="submit" class="btn btn-primary">Create account</button>
+</form>
+{% endblock %}
+{% block below_card %}
+<p>Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a></p>
+{% endblock %}

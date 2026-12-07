@@ -1,0 +1,25 @@
+{% extends "staff/base.html" %}
+{% block title %}{{ ws.name }}{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ ws.name }}</h1><p><a href="{% url 'staff:workspaces' %}">All workspaces</a></p></div>
+<section class="card"><dl class="kv">
+  <dt>Personal</dt><dd>{% if ws.is_personal %}Yes{% else %}No{% endif %}</dd>
+  <dt>Created</dt><dd>{{ ws.created_at|date:"Y-m-d H:i" }}</dd>
+</dl></section>
+<section class="card stack"><h2>Members</h2>
+<table class="table"><thead><tr><th>User</th><th>Role</th></tr></thead><tbody>
+  {% for m in members %}<tr><td><a href="{% url 'staff:user_detail' m.user_id %}">{{ m.user.email }}</a></td><td>{{ m.role }}</td></tr>
+  {% empty %}<tr><td colspan="2" class="muted">No members.</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="card stack"><h2>Devices</h2>
+<table class="table"><thead><tr><th>Name</th><th>Online</th><th>Last seen</th><th>Agent</th></tr></thead><tbody>
+  {% for d in devices %}<tr><td>{{ d.name }}</td><td>{% if d.online %}Yes{% else %}No{% endif %}</td>
+    <td>{{ d.last_seen_at|date:"Y-m-d H:i"|default:"Never" }}</td><td>{{ d.agent_version|default:"-" }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">No devices.</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="card stack"><h2>Recent jobs</h2>
+<table class="table"><thead><tr><th>When</th><th>File</th><th>Device</th><th>Action</th><th>Status</th></tr></thead><tbody>
+  {% for j in jobs %}<tr><td>{{ j.created_at|date:"Y-m-d H:i" }}</td><td>{{ j.filename }}</td><td>{{ j.device.name }}</td><td>{{ j.action }}</td><td>{{ j.status }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="muted">No jobs.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

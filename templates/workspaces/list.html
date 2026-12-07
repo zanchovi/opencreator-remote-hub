@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Workspaces · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Workspaces</h1>
+  <div class="page-actions"><a class="btn btn-primary" href="{% url 'workspaces:create' %}">New workspace</a></div>
+</div>
+<p class="muted">A workspace is a group of printers you share with other people. Everyone you add gets their own role.</p>
+{% if rows %}
+<table class="table">
+  <thead><tr><th>Name</th><th>Your role</th><th>Printers</th><th>People</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {% for m in rows %}
+    <tr>
+      <td data-label="Name">{{ m.workspace.name }}{% if m.workspace.is_personal and m.workspace.created_by_id == user.pk %} <span class="badge badge-muted">Personal</span>{% endif %}{% if m.workspace.id == current_workspace.id %} <span class="badge badge-info">Current</span>{% endif %}</td>
+      <td data-label="Your role">{{ m.get_role_display }}</td>
+      <td data-label="Printers">{{ m.printer_count }}</td>
+      <td data-label="People">{{ m.member_count }}</td>
+      <td data-label="" class="row">
+        {% if m.workspace.id != current_workspace.id %}
+        <form method="post" action="{% url 'workspaces:switch' %}">{% csrf_token %}
+          <input type="hidden" name="workspace_id" value="{{ m.workspace.id }}">
+          <input type="hidden" name="next" value="{% url 'workspaces:list' %}">
+          <button type="submit" class="btn btn-secondary btn-small">Switch to</button>
+        </form>
+        {% endif %}
+        <a class="btn btn-secondary btn-small" href="{% url 'workspaces:members' m.workspace.id %}">People</a>
+        {% if m.role == "owner" %}<a class="btn btn-secondary btn-small" href="{% url 'workspaces:settings' m.workspace.id %}">Settings</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  {% url 'workspaces:create' as create_url %}
+  {% include "components/empty.html" with title="No workspaces yet" text="Create one to add printers and share them with others." action_url=create_url action_label="New workspace" %}
+{% endif %}
+{% endblock %}

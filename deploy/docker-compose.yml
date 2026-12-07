@@ -1,0 +1,197 @@
+# OpenCreator Remote hub: reference self-hosted deployment.
+#   sh init.sh && docker compose up -d --build
+#
+# Services
+#   postgres  PostgreSQL 16 (volume: postgres-data)
+#   migrate   one-shot: migrate, createcachetable, ensure_setup_token (prints the first-admin link)
+#   web       ROLE=public: everything users and printers need. Internal network only; Caddy fronts it.
+#   admin     ROLE=admin: the staff portal. NEVER public (see below).
+#   worker    the MQTT worker (manage.py mqtt_worker)
+#   emqx      the hardened broker (docs/PROTOCOL.md section 8)
+#   caddy     the only public service: 80/443, TLS, /mqtt* -> emqx, everything else -> web
+#
+# The web, admin, worker and migrate containers share ONE `data` volume. It holds the MQTT signing
+# keys and the blob HMAC key (and the Django secret key when DJANGO_SECRET_KEY is unset), and they
+# must be identical everywhere. Do not give a service its own copy.
+#
+# ---------------------------------------------------------------------------------------------
+# Reaching the staff portal (admin): Tailscale only. Never publish it.
+#   The admin service is bound to 127.0.0.1:8001 on the Docker host and is not routed by Caddy.
+#   From the host, expose it to your tailnet (and only your tailnet) with:
+#       tailscale serve --bg --https=8443 http://127.0.0.1:8001
+#   then browse to https://<host>.<tailnet>.ts.net:8443/staff/ (STAFF_PATH) and put that host name
+#   in ADMIN_HOST in .env, so Django accepts it and the CSRF check trusts it. Tailscale terminates
+#   TLS and sends X-Forwarded-Proto: https, which the app needs (secure cookies, no redirect loop).
+#   NEVER use `tailscale funnel`, never change the port mapping to 0.0.0.0 or add a Caddy route.
+#   Nothing user-facing may depend on Tailscale: that is all served by `web`.
+# ---------------------------------------------------------------------------------------------
+name: ocr
+
+x-django: &django
+  image: ocr-hub:dev
+  restart: unless-stopped
+  # Every setting in config/settings.py can be set in .env; the explicit values below win.
+  env_file: [.env]
+  volumes:
+    - data:/data
+  networks: [internal]
+
+x-django-env: &django-env
+  DATA_DIR: /data
+  SITE_URL: ${SITE_URL:?run init.sh first}
+  DATABASE_URL: ${DATABASE_URL:?run init.sh first}
+  MQTT_URL: ${MQTT_URL:?run init.sh first}
+  MQTT_WS_URL: ${MQTT_WS_URL:?run init.sh first}
+  HUB_MQTT_HOST: emqx
+  HUB_MQTT_PORT: "1883"
+  EMQX_API_URL: http://emqx:18083
+  EMQX_API_KEY: ${EMQX_API_KEY:?run init.sh first}
+  EMQX_API_SECRET: ${EMQX_API_SECRET:?run init.sh first}
+  # Behind Caddy: trust X-Forwarded-* only from Caddy's pinned address. Never trust the whole network:
+  # the bridge gateway (172.28.17.1) is the peer for anything arriving through a published port.
+  # Override in .env for Cloudflare: CLIENT_IP_MODE=cloudflare + CLOUDFLARE_ORIGIN_SECRET (docs/SELF-HOSTING.md).
+  CLIENT_IP_MODE: ${CLIENT_IP_MODE:-proxy}
+  TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.28.17.250/32}
+  CLOUDFLARE_ORIGIN_SECRET: ${CLOUDFLARE_ORIGIN_SECRET:-}
+  REGISTRATION: ${REGISTRATION:-invite}
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+
+services:
+  postgres:
+    image: postgres:16.10-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ocr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run init.sh first}
+      POSTGRES_DB: ocr
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ocr -d ocr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  migrate:
+    <<: *django
+    build:
+      context: ..
+    restart: "no"
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py createcachetable && python manage.py ensure_setup_token"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *django-env
+      ROLE: public
+      DJANGO_ALLOWED_HOSTS: ${HUB_DOMAIN},localhost,127.0.0.1
+    healthcheck:
+      disable: true
+
+  web:
+    <<: *django
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *django-env
+      ROLE: public
+      # `web` is the Host header EMQX sends when it fetches the JWKS over the internal network.
+      DJANGO_ALLOWED_HOSTS: ${HUB_DOMAIN},web,localhost,127.0.0.1
+    # No ports: only Caddy reaches it.
+
+  admin:
+    <<: *django
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *django-env
+      ROLE: admin
+      # ADMIN_HOST: the tailnet name the staff portal is served under (see the comment at the top).
+      DJANGO_ALLOWED_HOSTS: ${ADMIN_HOST:-localhost},localhost,127.0.0.1
+      ADMIN_SITE_URL: https://${ADMIN_HOST:-localhost}:8443
+      CSRF_TRUSTED_ORIGINS: https://${ADMIN_HOST:-localhost}:8443
+      # Reached through the published loopback port (peer = bridge gateway); never trust X-Forwarded-For here.
+      CLIENT_IP_MODE: direct
+      TRUSTED_PROXY_CIDRS: ""
+    # Loopback only. Never "8001:8000" or "0.0.0.0:8001:8000".
+    ports: ["127.0.0.1:8001:8000"]
+
+  worker:
+    <<: *django
+    command: ["python", "manage.py", "mqtt_worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      emqx:
+        condition: service_healthy
+    environment:
+      <<: *django-env
+      ROLE: public
+      DJANGO_ALLOWED_HOSTS: ${HUB_DOMAIN},localhost,127.0.0.1
+    healthcheck:
+      disable: true   # not an HTTP service
+
+  emqx:
+    image: emqx/emqx:5.8.9
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      # The JWT `iss` the broker requires: must equal the hub's SITE_URL.
+      SITE_URL: ${SITE_URL:?run init.sh first}
+      EMQX_NODE__COOKIE: ${EMQX_NODE_COOKIE:?run init.sh first}
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?run init.sh first}
+    volumes:
+      - ./emqx/entrypoint.sh:/entrypoint.sh:ro
+      - ./emqx/emqx.conf:/opt/emqx/etc-template/emqx.conf:ro
+      - ./emqx/api_key.bootstrap:/opt/emqx/etc/api_key.bootstrap:ro
+      - emqx-data:/opt/emqx/data
+      - emqx-log:/opt/emqx/log
+    healthcheck:
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [internal]
+    # No ports: 1883, 8083 and 18083 stay on the internal network.
+    # Optional MQTT over TLS on 8883 (see README-emqx.md):
+    # ports:
+    #   - "8883:8883"
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [web, emqx]
+    environment:
+      HUB_DOMAIN: ${HUB_DOMAIN:?run init.sh first}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      internal:
+        ipv4_address: 172.28.17.250   # pinned: web trusts X-Forwarded-For only from this address
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.28.17.0/24
+
+volumes:
+  data:
+  postgres-data:
+  emqx-data:
+  emqx-log:
+  caddy-data:
+  caddy-config:

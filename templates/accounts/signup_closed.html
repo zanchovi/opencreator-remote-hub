@@ -1,0 +1,17 @@
+{% extends "base_auth.html" %}
+{% block title %}Sign-up · {{ site_name }}{% endblock %}
+{% block content %}
+{% if reason == "invalid" %}
+  <h1>This invite doesn't work any more</h1>
+  <p>The link has expired or was already used. Ask the person who sent it for a new one.</p>
+{% elif reason == "invite_only" %}
+  <h1>Sign-up is by invite</h1>
+  <p>You need an invite link to create an account on this hub. Ask the person who runs it to send you one.</p>
+{% else %}
+  <h1>Sign-up is closed</h1>
+  <p>This hub isn't taking new accounts. If you think you should have one, ask the person who runs it.</p>
+{% endif %}
+{% endblock %}
+{% block below_card %}
+<p>Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a></p>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "staff/auth_base.html" %}
+{% block title %}Recovery codes{% endblock %}
+{% block heading %}Save your recovery codes{% endblock %}
+{% block content %}
+<p class="notice notice-warn">These are shown once. Each works one time if you lose your authenticator.</p>
+<ul class="staff-codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+<p><a class="btn btn-primary" href="{{ next }}">I've saved them, continue</a></p>
+{% endblock %}

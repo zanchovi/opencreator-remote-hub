@@ -1,0 +1,71 @@
+# On top of default-deny and dns-egress from ../base, which select every pod
+# in the namespace. postgres-ingress and emqx-ingress in ../base already
+# admit `admin` as a client.
+#
+# Only the Tailscale proxy the operator created for Ingress/opencreator-admin
+# may reach gunicorn: not Traefik, not other pods in this namespace, not the
+# operator or any other proxy in `tailscale`. The pod labels are the ones the
+# operator puts on a proxy it manages for an Ingress (verified on a running
+# operator-managed Ingress proxy).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: admin-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: admin
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource-type: ingress
+              tailscale.com/parent-resource-ns: opencreator
+              tailscale.com/parent-resource: opencreator-admin
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+# Same destinations as hub-egress (../base/networkpolicies.yaml); keep the
+# two in step.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: admin-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: admin
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgres
+      ports:
+        - {protocol: TCP, port: 5432}
+    # Bans/kicks and stats through the EMQX REST API, and MQTT publishes.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: emqx
+      ports:
+        - {protocol: TCP, port: 1883}
+        - {protocol: TCP, port: 18083}
+    # Internet only: R2 (443) and SES SMTP (587). Private, CGNAT (also the
+    # tailnet range), link-local and the cluster's ranges are carved out.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 587}

@@ -1,0 +1,16 @@
+# DNS-01 via the cluster's Cloudflare solver (ClusterIssuer letsencrypt-prod;
+# the host's zone must be in its dnsZones), so no solver pod or HTTP path is
+# needed in this namespace. Cloudflare (Full (strict)) validates this
+# certificate on its way to the origin. The dnsName is the overlay's hub-site
+# HOST (../components/site).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: opencreator
+spec:
+  secretName: opencreator-tls
+  dnsNames:
+    - hub.example.com
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod

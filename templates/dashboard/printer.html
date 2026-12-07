@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% load static dashboard %}
+{% block title %}{{ device.name }} · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="printer-page stack" data-device-id="{{ device.id }}" data-device-name="{{ device.name }}" data-state="{{ s.state }}" data-online="{{ s.online|yesno:'true,false' }}"{% if s.last_seen_ms %} data-last-seen="{{ s.last_seen_ms }}"{% endif %}>
+  <a class="back-link" href="{% url 'dashboard:home' %}">{% include "components/icon.html" with name="back" %}Printers</a>
+
+  <div class="page-header printer-header">
+    <div class="printer-header__title">
+      <h1>{{ device.name }}</h1>
+      <p class="conn conn--offline" data-field="conn">{{ s.conn_text }}</p>
+    </div>
+    <span class="badge badge-lg badge-{{ s.state_tone }}" data-field="state">{{ s.state_label }}</span>
+  </div>
+
+  {% include "dashboard/_live_banner.html" %}
+
+  <div class="detail-grid">
+    <div class="stack">
+      {# ---------- what it's doing now ---------- #}
+      <section class="card status-card" aria-labelledby="now-h">
+        <h2 id="now-h" class="card__title">Now</h2>
+        <p class="status-card__offline" data-offline-only>The printer is offline. Its progress and temperatures appear here when it reconnects.</p>
+        <div data-show="job"{% if not s.has_job %} hidden{% endif %} class="stack-sm">
+          <p class="status-card__caption" data-field="job-caption"{% if not s.job_caption %} hidden{% endif %}>{{ s.job_caption }}</p>
+          <p class="status-card__file" data-field="filename" title="{{ s.path }}">{{ s.filename }}</p>
+          <div class="status-card__progress">
+            <progress class="progress progress-lg" data-field="progress" max="100" value="{{ s.progress }}" aria-label="Print progress">{{ s.progress }}%</progress>
+            <span class="status-card__pct" data-field="progress-text">{{ s.progress }}%</span>
+          </div>
+          <dl class="stats">
+            <div><dt>Time left</dt><dd data-field="eta">{{ s.eta|default:"–" }}</dd></div>
+            <div><dt>Printing for</dt><dd data-field="elapsed">{{ s.elapsed|default:"–" }}</dd></div>
+            <div><dt>Layer</dt><dd data-field="layer">{{ s.layer|default:"–" }}</dd></div>
+          </dl>
+        </div>
+        <p class="status-card__idle" data-show="nojob"{% if s.has_job %} hidden{% endif %}>{% if s.has_status %}Nothing printing right now.{% else %}No status yet. It appears here once the printer connects.{% endif %}</p>
+        <p class="status-card__message" data-field="message"{% if not s.message %} hidden{% endif %}>{{ s.message }}</p>
+      </section>
+
+      {# ---------- controls (operator+) ---------- #}
+      {% if can_command %}
+      <section class="card controls-card" aria-labelledby="controls-h">
+        <h2 id="controls-h" class="card__title">Controls</h2>
+        <p class="control-hint" data-field="control-hint" role="status">Connecting to the printer…</p>
+        {# Shown only in the states where they do something; live.js keeps this in step (data-control-state). #}
+        <div class="row controls-card__row">
+          <button type="button" class="btn btn-primary" data-cmd="print.pause" data-when="printing" data-control-state="printing"{% if not s.online or s.state != "printing" %} hidden{% endif %} disabled>Pause</button>
+          <button type="button" class="btn btn-primary" data-cmd="print.resume" data-when="paused" data-control-state="paused"{% if not s.online or s.state != "paused" %} hidden{% endif %} disabled>Resume</button>
+          <button type="button" class="btn btn-danger-outline" data-cmd="print.cancel" data-when="printing paused" data-control-state="printing paused" data-confirm-dialog="dlg-cancel"{% if not s.online or not s.active %} hidden{% endif %} disabled>Cancel print</button>
+        </div>
+        <div class="estop" data-online-only>
+          <div class="estop__text">
+            <h3 class="estop__title">Emergency stop</h3>
+            <p>Stops the motors and heaters at once. Use it only when something is going wrong.</p>
+          </div>
+          <button type="button" class="btn btn-danger btn-estop" data-cmd="estop" data-confirm-dialog="dlg-estop" disabled>{% include "components/icon.html" with name="stop" %}Emergency stop</button>
+        </div>
+        <p class="estop-note" data-estop-note hidden>Can't reach the printer from here. Use the printer's own screen or power switch.</p>
+      </section>
+      {% else %}
+      <p class="notice notice-info">You can watch this printer. To pause it or change temperatures, ask an owner of {{ device.workspace.name }} for operator access.</p>
+      {% endif %}
+
+      {# ---------- temperatures ---------- #}
+      <section class="card" aria-labelledby="temps-h">
+        <h2 id="temps-h" class="card__title">Temperatures</h2>
+        <p class="muted" data-offline-only>Temperatures appear here when the printer reconnects.</p>
+        <ul class="heaters" data-online-only role="list" data-heaters="{% for h in s.heaters %}{{ h.key }}{% if h.settable %}*{% endif %}|{% endfor %}"{% if can_command %} data-heater-controls{% endif %}>
+          {% for h in s.heaters %}
+          <li class="heater">
+            <div class="heater__info">
+              <span class="heater__name">{{ h.label }}</span>
+              <span class="heater__value" data-field="temp" data-heater="{{ h.key }}">{{ h.text }}</span>
+            </div>
+            {% if can_command and h.settable %}
+            <form class="heater__set" data-cmd="temp.set" data-args="{{ h.args }}" data-label="{{ h.label }}">
+              <label class="visually-hidden" for="{{ h.dom_id }}">{{ h.label }} target, °C</label>
+              <input id="{{ h.dom_id }}" name="target" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="°C" required>
+              <button type="submit" class="btn btn-secondary btn-small" disabled>Set</button>
+              <button type="button" class="btn btn-ghost btn-small" data-cmd="temp.set" data-args="{{ h.off_args }}" data-label="{{ h.label }}" disabled>Off</button>
+            </form>
+            {% endif %}
+          </li>
+          {% empty %}
+          <li class="list-empty">Temperatures appear here once the printer connects.</li>
+          {% endfor %}
+        </ul>
+        {% if can_command %}<p class="field-help" data-online-only>Type a target in °C and press Set. Off sets it to 0.</p>{% endif %}
+      </section>
+    </div>
+
+    <div class="stack">
+      {# ---------- the printer's own queue ---------- #}
+      <section class="card" aria-labelledby="queue-h">
+        <div class="card__head">
+          <h2 id="queue-h" class="card__title">Queue</h2>
+          {% if can_command %}<button type="button" class="btn btn-secondary btn-small" data-cmd="queue.start" data-show-queue="paused"{% if s.queue_state != "paused" or not s.queue_jobs %} hidden{% endif %} disabled>Start queue</button>{% endif %}
+        </div>
+        <p class="muted queue-state" data-field="queue-state">{% if s.queue_jobs %}{{ s.queue_jobs|length }} waiting{% if s.queue_state == "paused" %} · queue paused{% endif %}{% endif %}</p>
+        <ul class="list" role="list" data-queue{% if can_command %} data-queue-controls{% endif %}>
+          {% for j in s.queue_jobs %}
+          <li class="list__item">
+            <span class="list__main"><span class="list__title" title="{{ j.path }}">{{ j.name }}</span></span>
+            {% if can_command %}<button type="button" class="btn btn-ghost btn-small" data-cmd="queue.remove" data-args="{{ j.args }}" disabled>Remove</button>{% endif %}
+          </li>
+          {% empty %}
+          <li class="list-empty">Nothing in the queue.{% if can_command %} Add a file from the list below.{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      {# ---------- files stored on the printer (operator+: listing them is a command) ---------- #}
+      {% if can_command %}
+      {# Collapsible; open/closed is remembered per printer (live.js). Paged in the browser: files.list returns the whole list. #}
+      <details class="card collapsible" data-files-panel aria-labelledby="files-h">
+        <summary class="collapsible__summary">
+          <h2 id="files-h" class="card__title">Files on this printer</h2>
+          <span class="badge badge-muted" data-files-count hidden></span>
+          {% include "components/icon.html" with name="chevron" %}
+        </summary>
+        <div class="collapsible__body stack">
+          <div class="row row--between">
+            <p class="muted" data-files-status>The list loads when the printer is online.</p>
+            <button type="button" class="btn btn-ghost btn-small" data-cmd="files.list" data-args='{"path": ""}' data-quiet disabled>Refresh</button>
+          </div>
+          <ul class="list" role="list" data-files></ul>
+          <nav class="pager" data-files-pager aria-label="Files pages" hidden>
+            <button type="button" class="btn btn-secondary btn-small" data-files-page="prev">Previous</button>
+            <span class="pager__label" data-files-page-label aria-live="polite"></span>
+            <button type="button" class="btn btn-secondary btn-small" data-files-page="next">Next</button>
+          </nav>
+        </div>
+      </details>
+      {% endif %}
+
+      {# ---------- activity ---------- #}
+      <section class="card" aria-labelledby="events-h">
+        <div class="card__head">
+          <h2 id="events-h" class="card__title">Recent activity</h2>
+          <a class="card__link" href="{% url 'jobs:list' %}?device={{ device.id }}">All jobs</a>
+        </div>
+        <ol class="list events" role="list" data-events>
+          {% for row in jobs %}
+          <li class="list__item">
+            <span class="list__main">
+              <span class="list__title" title="{{ row.job.filename }}">Sent {{ row.job.filename }}</span>
+              <span class="list__meta"><time datetime="{{ row.job.created_at|date:'c' }}" data-format="relative">{{ row.job.created_at|date:"M j, H:i e" }}</time></span>
+            </span>
+            <span class="badge badge-{{ row.tone }}">{{ row.label }}</span>
+          </li>
+          {% empty %}
+          <li class="list-empty" data-events-empty>Prints starting and finishing, and files arriving, show up here.</li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      {# ---------- about / settings ---------- #}
+      <section class="card" aria-labelledby="about-h">
+        <h2 id="about-h" class="card__title">{% if is_owner %}Printer settings{% else %}About this printer{% endif %}</h2>
+        <dl class="kv">
+          <dt>Model</dt><dd>{{ device.model|model_name|default:"Unknown" }}</dd>
+          <dt>Workspace</dt><dd>{{ device.workspace.name }}</dd>
+          <dt>Remote plugin</dt><dd>{{ device.agent_version|default:"Unknown" }}</dd>
+          <dt>Added</dt><dd><time datetime="{{ device.created_at|date:'c' }}" data-format="date">{{ device.created_at|date:"M j, Y" }}</time>{% if device.added_by %} by {{ device.added_by.label }}{% endif %}</dd>
+        </dl>
+        {% if is_owner %}
+        <form method="post" action="{% url 'dashboard:rename' device.id %}" class="rename-form">{% csrf_token %}
+          {% include "components/field.html" with field=rename_form.name %}
+          <button type="submit" class="btn btn-secondary">Save name</button>
+        </form>
+        <div class="danger-zone">
+          <div>
+            <h3 class="danger-zone__title">Remove printer</h3>
+            <p class="muted">It's disconnected right away. To use it here again, pair it with a new code.</p>
+          </div>
+          <a class="btn btn-danger-outline" href="{% url 'dashboard:remove' device.id %}" data-dialog-open="dlg-remove">Remove printer…</a>
+        </div>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+
+  {# ---------- confirmations ---------- #}
+  {% if can_command %}
+  <dialog class="dialog" id="dlg-cancel" aria-labelledby="dlg-cancel-h">
+    <form method="dialog" class="stack">
+      <h2 id="dlg-cancel-h">Cancel this print?</h2>
+      <p>The print stops and can't be resumed. Whatever is on the bed stays there.</p>
+      <div class="dialog__actions">
+        <button class="btn btn-secondary" value="cancel" autofocus>Keep printing</button>
+        <button class="btn btn-danger" value="ok">Cancel print</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="dialog dialog-danger" id="dlg-estop" aria-labelledby="dlg-estop-h">
+    <form method="dialog" class="stack">
+      <h2 id="dlg-estop-h">{% include "components/icon.html" with name="stop" %}Emergency stop {{ device.name }}?</h2>
+      <p>The printer stops immediately: motors and heaters switch off and the print is lost.</p>
+      <p>Before it can print again, someone has to restart the firmware in Mainsail or Fluidd (<strong>Firmware restart</strong>).</p>
+      <div class="dialog__actions">
+        <button class="btn btn-secondary" value="cancel" autofocus>Don't stop</button>
+        <button class="btn btn-danger" value="ok">Emergency stop</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="dialog" id="dlg-print" aria-labelledby="dlg-print-h">
+    <form method="dialog" class="stack">
+      <h2 id="dlg-print-h">Start this print?</h2>
+      <p class="dialog__file" data-confirm-text></p>
+      <p>Make sure the bed is clear before it starts.</p>
+      <div class="dialog__actions">
+        <button class="btn btn-secondary" value="cancel" autofocus>Not now</button>
+        <button class="btn btn-primary" value="ok">Start print</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+  {% if is_owner %}
+  <dialog class="dialog" id="dlg-remove" aria-labelledby="dlg-remove-h">
+    <form method="post" action="{% url 'dashboard:remove' device.id %}" class="stack">{% csrf_token %}
+      <h2 id="dlg-remove-h">Remove {{ device.name }}?</h2>
+      <p>It's disconnected right away and its access to this hub stops working. To use it here again, pair it with a new code.</p>
+      <div class="dialog__actions">
+        <button class="btn btn-secondary" type="submit" formmethod="dialog" formnovalidate value="cancel" autofocus>Keep printer</button>
+        <button class="btn btn-danger" type="submit">Remove printer</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/live.js' %}" nonce="{{ CSP_NONCE }}"></script>{% endblock %}

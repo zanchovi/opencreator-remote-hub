@@ -1,0 +1,25 @@
+{% extends "staff/base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Users</h1></div>
+<form method="get" class="row" role="search">
+  <label class="visually-hidden" for="q">Search by email</label>
+  <input class="input" id="q" type="search" name="q" value="{{ q }}" placeholder="Search by email" maxlength="254">
+  <button type="submit" class="btn">Search</button>
+</form>
+<div class="card">
+<table class="table">
+  <thead><tr><th>Email</th><th>Status</th><th>Joined</th></tr></thead>
+  <tbody>
+  {% for u in page %}
+    <tr><td><a href="{% url 'staff:user_detail' u.pk %}">{{ u.email }}</a></td>
+      <td>{% if u.is_active %}<span class="badge badge-ok">Active</span>{% else %}<span class="badge badge-danger">Deactivated</span>{% endif %}
+        {% if u.is_staff %}<span class="badge badge-info">Staff</span>{% endif %}</td>
+      <td>{{ u.date_joined|date:"Y-m-d" }}</td></tr>
+  {% empty %}<tr><td colspan="3" class="muted">No users found.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% include "staff/partials/pager.html" %}
+{% endblock %}

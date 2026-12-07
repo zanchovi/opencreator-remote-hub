@@ -1,0 +1,27 @@
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+
+# local state / secrets
+.env
+.env.*
+**/.env
+data
+*.sqlite3
+staticfiles
+deploy
+tests
+
+# not needed at runtime
+docs
+README.md
+Dockerfile
+.dockerignore
+Makefile
+
+# k8s manifests and their git-ignored secrets never go into the image
+k8s

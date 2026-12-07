@@ -1,0 +1,160 @@
+# Same image, hardening, Secrets and hub-data as Deployment/web
+# (../base/web.yaml); keep them in step. Differences: ConfigMap admin-config
+# on top of hub-config, and the initContainer only WAITS for migrations.
+# One replica, no PodDisruptionBudget (minAvailable 1 of 1 would block
+# node drains). No registry, pull secret or node pinning here: a deployment
+# overlay adds them (../overlays/example).
+apiVersion: v1
+kind: Service
+metadata:
+  name: opencreator-admin
+  labels:
+    app.kubernetes.io/component: admin
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: admin
+  ports:
+    # Plain HTTP; TLS ends at the Tailscale proxy. Must not be named `https`
+    # or numbered 443: the operator would then speak TLS to gunicorn.
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencreator-admin
+  labels:
+    app.kubernetes.io/component: admin
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: admin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: admin
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Migrations are run by Deployment/web's `release` initContainer only.
+        # This one changes nothing: it blocks until the schema matches this
+        # image and the cache table exists, so the portal never serves code
+        # ahead of the database, and fails after 10 minutes so a stuck wait
+        # shows up as a restarting init container.
+        - name: wait-for-release
+          image: opencreator-remote-hub
+          command:
+            - sh
+            - -c
+            - |
+              deadline=$(( $(date +%s) + 600 ))
+              until python manage.py migrate --check >/dev/null \
+                    && out=$(python manage.py createcachetable --dry-run -v 0) && [ -z "$out" ]; do
+                [ "$(date +%s)" -lt "$deadline" ] || { echo "timed out waiting for web's release step" >&2; exit 1; }
+                sleep 5
+              done
+          envFrom: &adminEnvFrom
+            - secretRef: {name: opencreator-django}
+            - secretRef: {name: opencreator-r2}
+            - secretRef: {name: opencreator-smtp}
+            # After the smtp Secret, so its DEFAULT_FROM_EMAIL wins.
+            - configMapRef: {name: hub-config}
+            # Last: its keys override hub-config's (ROLE, CLIENT_IP_MODE,
+            # DJANGO_ALLOWED_HOSTS, ...).
+            - configMapRef: {name: admin-config}
+          env: &adminEnv
+            - name: APP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: opencreator-postgres, key: APP_DB_PASSWORD}
+            - name: DATABASE_URL
+              value: postgres://app:$(APP_DB_PASSWORD)@postgres:5432/app
+            - name: EMQX_API_KEY
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_API_KEY}
+            - name: EMQX_API_SECRET
+              valueFrom:
+                secretKeyRef: {name: opencreator-emqx, key: EMQX_API_SECRET}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi, ephemeral-storage: 16Mi}
+            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 256Mi}
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts: &hubMounts
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      containers:
+        - name: web
+          image: opencreator-remote-hub
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom: *adminEnvFrom
+          env: *adminEnv
+          # Probes must send an allowed Host (ALLOWED_HOSTS would 400 the pod
+          # IP) and X-Forwarded-Proto so nothing redirects to https. The Host
+          # is the overlay's hub-site ADMIN_HOST (../components/site).
+          startupProbe:
+            httpGet: &healthz
+              path: /healthz
+              port: http
+              httpHeaders:
+                - {name: Host, value: hub-admin.example.ts.net}
+                - {name: X-Forwarded-Proto, value: https}
+            periodSeconds: 2
+            failureThreshold: 30
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: *healthz
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: *healthz
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            # Let the endpoint drop out of the Service before gunicorn gets
+            # SIGTERM.
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 1Gi
+          securityContext: *containerSecurity
+          volumeMounts: *hubMounts
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: hub-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi

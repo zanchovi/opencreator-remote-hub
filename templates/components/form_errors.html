@@ -1,0 +1,5 @@
+{# Usage: {% include "components/form_errors.html" with form=form %}. Errors that belong to no visible field. #}
+{% if form.non_field_errors or form.hidden_fields %}
+{% for e in form.non_field_errors %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endfor %}
+{% for h in form.hidden_fields %}{% for e in h.errors %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endfor %}{% endfor %}
+{% endif %}

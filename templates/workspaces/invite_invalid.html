@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Invite · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="card stack">
+  {% if reason == "wrong_email" %}
+    <h1>This invite is for someone else</h1>
+    <p>It was sent to a different email address than the one you're signed in with ({{ user.email }}).</p>
+    <p>Sign out, then sign in with the address the invite was sent to. Or ask the person who invited you to send a new invite to {{ user.email }}.</p>
+    <form method="post" action="{% url 'accounts:logout' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ invite_url }}">
+      <button type="submit" class="btn btn-primary">Sign out</button>
+    </form>
+  {% elif reason == "unverified" %}
+    <h1>Confirm your email first</h1>
+    <p>Before you can join with this invite, confirm your email address ({{ user.email }}). Then open the invite link again.</p>
+    <p><a class="btn btn-primary" href="{% url 'accounts:verify_pending' %}">Confirm your email</a></p>
+  {% else %}
+    <h1>This invite doesn't work any more</h1>
+    <p>The link has expired, was cancelled, or was already used. Ask the person who invited you for a new one.</p>
+  {% endif %}
+  <p><a class="btn btn-secondary" href="{% url 'workspaces:list' %}">Go to your workspaces</a></p>
+</div>
+{% endblock %}

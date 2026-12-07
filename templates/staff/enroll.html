@@ -1,0 +1,13 @@
+{% extends "staff/auth_base.html" %}
+{% block title %}Set up two-factor{% endblock %}
+{% block heading %}Set up two-factor sign-in{% endblock %}
+{% block content %}
+<p class="muted">Staff accounts need an authenticator app. Scan this code, then enter the 6-digit code it shows.</p>
+<img class="staff-qr" src="{{ qr }}" alt="QR code for your authenticator app" width="220" height="220">
+<p class="muted">Can't scan? Enter this key by hand: <code>{{ secret }}</code></p>
+<form method="post" class="stack">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Code <input class="input" type="text" name="token" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" required autofocus maxlength="12"></label>
+  <button type="submit" class="btn btn-primary">Confirm and finish</button>
+</form>
+{% endblock %}

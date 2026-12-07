@@ -1,0 +1,11 @@
+{% extends "staff/auth_base.html" %}
+{% block title %}Two-factor code{% endblock %}
+{% block heading %}Two-factor code{% endblock %}
+{% block content %}
+<p class="muted">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+<form method="post" class="stack">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Code <input class="input" type="text" name="token" inputmode="text" autocomplete="one-time-code" required autofocus maxlength="32"></label>
+  <button type="submit" class="btn btn-primary">Verify</button>
+</form>
+{% endblock %}

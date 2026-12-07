@@ -1,0 +1,6 @@
+{% extends "email/base.txt" %}{% block body %}{{ printer_name }} {% if result == "cancelled" %}stopped (cancelled){% else %}hit an error{% endif %} while printing {{ filename }}.
+
+Printer page: {{ printer_url }}
+
+You get this because of your notification settings. Change them any time: {{ settings_url }}
+{% endblock %}

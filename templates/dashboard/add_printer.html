@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Add a printer · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="narrow stack">
+  <a class="back-link" href="{% url 'dashboard:home' %}">{% include "components/icon.html" with name="back" %}Printers</a>
+  <div class="page-header"><h1>Add a printer</h1></div>
+
+  {% if not owned %}
+  {% url 'dashboard:home' as home_url %}
+  {% include "components/empty.html" with title="Only owners can add printers" text="Ask an owner of your workspace to add the printer, or to make you an owner." action_url=home_url action_label="Back to printers" %}
+  {% else %}
+  {% include "dashboard/_stepper.html" %}
+
+  {% if current_workspace and current_workspace not in owned %}
+  <div class="notice notice-info stack-sm" role="note">
+    <p>You can only add printers to workspaces where you're an owner. {% if current_role == "operator" %}In <strong>{{ current_workspace.name }}</strong> you can use the printers but not add them.{% else %}<strong>{{ current_workspace.name }}</strong> is view-only for you.{% endif %}</p>
+    <p>{% if owned|length > 1 %}We've picked <strong>{{ owned.0.name }}</strong>, the first workspace you own. You can choose another one below.{% else %}It will be added to <strong>{{ owned.0.name }}</strong>, the workspace you own, instead.{% endif %}</p>
+  </div>
+  {% endif %}
+
+  <section class="card step" id="step-2" aria-labelledby="step-2-h">
+    <div class="step__summary step__summary--static">
+      <span class="step__heading"><h2 class="step__title" id="step-2-h">Enter the code</h2><span class="step__sub">Your printer shows an 8-character code — type it here.</span></span>
+    </div>
+    <form method="post" class="stack code-form" novalidate>{% csrf_token %}
+      {% include "components/form_errors.html" with form=form %}
+      <div class="field{% if form.code.errors %} field--invalid{% endif %}">
+        <label for="{{ form.code.id_for_label }}">Pairing code</label>
+        {{ form.code }}
+        <p class="field-help" id="code-help">Letters and numbers, like ABCD-EFGH. Capitals or not, with or without the dash. Codes change every 10 minutes.</p>
+        {% for e in form.code.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+      </div>
+      {% if owned|length > 1 %}
+        {% include "components/field.html" with field=form.workspace %}
+      {% else %}
+        <input type="hidden" name="{{ form.workspace.html_name }}" value="{{ owned.0.id }}">
+        <p class="muted">It will be added to <strong>{{ owned.0.name }}</strong>.</p>
+      {% endif %}
+      <div><button type="submit" class="btn btn-primary btn-block-sm">Find my printer</button></div>
+    </form>
+
+    <details class="aside howto-details" id="step-1">
+      <summary>How do I get the code?</summary>
+      <p class="muted">On the printer, turn on remote access. You only do this once.</p>
+      <ol class="howto">
+        <li>Open <strong>Mainsail</strong> or <strong>Fluidd</strong> for your printer, go to the configuration files and open <code>remote.conf</code>.</li>
+        <li>
+          Find the line <code>hub_url:</code> and put this hub's address after it:
+          <div class="copy-field">
+            <code class="copy-field__value" id="hub-url">{{ site_url }}</code>
+            <button type="button" class="btn btn-secondary btn-small" data-copy="hub-url" hidden>{% include "components/icon.html" with name="copy" %}Copy</button>
+          </div>
+        </li>
+        <li>Change <code>enabled: false</code> to <code>enabled: true</code>. The two lines should now read:
+          <pre class="code-block">enabled: true
+hub_url: {{ site_url }}</pre>
+        </li>
+        <li><strong>Save</strong> the file. Within a few seconds a code like <span class="code-sample">ABCD-EFGH</span> appears on the printer's screen and in Mainsail or Fluidd.</li>
+      </ol>
+      <details class="aside">
+        <summary>Prefer SSH?</summary>
+        <p>Connect to the printer and run this instead. It prints the code in the terminal.</p>
+        <div class="copy-field">
+          <code class="copy-field__value" id="pair-cmd">oc-remote pair {{ site_url }}</code>
+          <button type="button" class="btn btn-secondary btn-small" data-copy="pair-cmd" hidden>{% include "components/icon.html" with name="copy" %}Copy</button>
+        </div>
+      </details>
+    </details>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

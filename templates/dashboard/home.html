@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Printers · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Printers</h1>
+  {% if can_add and cards %}
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{% url 'dashboard:add_printer' %}">{% include "components/icon.html" with name="plus" %}Add printer</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if cards %}
+  {% include "dashboard/_live_banner.html" %}
+  <div class="grid printer-grid">
+    {% for c in cards %}{% include "dashboard/_printer_card.html" %}{% endfor %}
+  </div>
+{% elif not current_workspace %}
+  {% url 'workspaces:list' as ws_url %}
+  {% include "components/empty.html" with title="You're not in a workspace" text="Printers live in workspaces. Create one, or ask someone to invite you to theirs." action_url=ws_url action_label="Go to workspaces" %}
+{% elif can_add %}
+  {% url 'dashboard:add_printer' as add_url %}
+  {% include "components/empty.html" with title="No printers yet" text="Add your printer to watch its prints and control it from anywhere, including your phone." action_url=add_url action_label="Add printer" %}
+{% else %}
+  {% include "components/empty.html" with title="No printers yet" text="When an owner of this workspace adds a printer, you'll see it here." %}
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if cards %}<script type="module" src="{% static 'js/live.js' %}" nonce="{{ CSP_NONCE }}"></script>{% endif %}{% endblock %}

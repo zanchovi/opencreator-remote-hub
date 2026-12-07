@@ -1,0 +1,21 @@
+{% extends "staff/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Overview</h1></div>
+<div class="grid">
+  <div class="card"><p class="muted">Users</p><p class="staff-stat">{{ stats.users }}</p></div>
+  <div class="card"><p class="muted">Workspaces</p><p class="staff-stat">{{ stats.workspaces }}</p></div>
+  <div class="card"><p class="muted">Devices</p><p class="staff-stat">{{ stats.devices }}</p></div>
+  <div class="card"><p class="muted">Devices online</p><p class="staff-stat">{{ stats.online }}</p></div>
+  <div class="card"><p class="muted">Jobs, last 24 h</p><p class="staff-stat">{{ stats.jobs_24h }}</p></div>
+  <div class="card"><p class="muted">Broker</p>
+    {% if broker.ok %}<p><span class="badge badge-ok">Reachable</span></p>
+      {% if broker.connections is not None %}<p>{{ broker.connections }} connection{{ broker.connections|pluralize }}</p>{% endif %}
+    {% else %}<p><span class="badge badge-danger">Unreachable</span></p>{% endif %}
+  </div>
+</div>
+<section class="card stack">
+  <div class="row"><h2>Latest audit events</h2> <a href="{% url 'staff:audit' %}">View all</a></div>
+  {% include "staff/partials/events.html" %}
+</section>
+{% endblock %}

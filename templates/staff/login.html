@@ -1,0 +1,9 @@
+{% extends "staff/auth_base.html" %}
+{% block content %}
+<form method="post" class="stack">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Email <input class="input" type="email" name="username" autocomplete="username" required autofocus maxlength="254"></label>
+  <label>Password <input class="input" type="password" name="password" autocomplete="current-password" required maxlength="4096"></label>
+  <button type="submit" class="btn btn-primary">Continue</button>
+</form>
+{% endblock %}

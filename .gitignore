@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.egg-info/
+data/
+.env
+staticfiles/
+*.sqlite3
+k8s/secrets/
+k8s/overlays/local/

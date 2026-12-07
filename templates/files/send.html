@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Send to printer · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Send to printer</h1>
+    <p class="muted">{{ file.filename }} · {{ file.size|filesizeformat }}</p>
+  </div>
+</div>
+{% if devices %}
+<form method="post" class="card stack">
+  {% csrf_token %}
+  {% include "components/form_errors.html" with form=form %}
+  {% if not any_online %}<p class="notice notice-warning">All your printers are offline right now. Turn one on, then reload this page.</p>{% endif %}
+
+  <div class="stack-sm" role="radiogroup" aria-labelledby="send-printer">
+    <h2 id="send-printer">Which printer?</h2>
+    {% for e in form.device.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+    {% for p in printers %}
+    <label class="check">
+      <input type="radio" name="device" value="{{ p.id }}"{% if p.checked %} checked{% endif %}{% if p.offline %} disabled{% endif %}>
+      <span>{{ p.name }}{% if p.offline %} <span class="muted">(offline)</span>{% else %} <span class="badge badge-{{ p.tone }}">{{ p.state }}</span>{% endif %}</span>
+    </label>
+    {% endfor %}
+  </div>
+
+  <div class="stack" role="radiogroup" aria-labelledby="send-action">
+    <h2 id="send-action">What should the printer do?</h2>
+    {% for e in form.action.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+    {% for a in actions %}
+    <label class="check">
+      <input type="radio" name="action" value="{{ a.value }}"{% if a.checked %} checked{% endif %}>
+      <span>{{ a.label }}<br><span class="field-help">{{ a.hint }}</span></span>
+    </label>
+    {% endfor %}
+  </div>
+
+  <div class="page-actions">
+    <button class="btn btn-primary" type="submit"{% if not any_online %} disabled{% endif %}>Send to printer</button>
+    <a class="btn btn-secondary" href="{% url 'files:list' %}">Cancel</a>
+  </div>
+</form>
+{% else %}
+  {% include "components/empty.html" with title="No printers yet" text="Add a printer to this workspace before sending files to it." %}
+{% endif %}
+{% endblock %}

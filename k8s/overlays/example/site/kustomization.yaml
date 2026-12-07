@@ -1,0 +1,47 @@
+# Everything the public side (../) and the staff portal (../admin) share:
+# hosts, image, pull secret, node pinning. Copy this whole overlay to
+# k8s/overlays/local/ (git-ignored) and edit the copy; k8s/README.md, step 1.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# hub-site first, then the component that reads it.
+resources:
+  - hub-site.yaml
+components:
+  - ../../../components/site
+
+# The hub image in YOUR registry (K8S_IMAGE in env.mk). newTag is set by
+# `make k8s-set-tag K8S_TAG=<sha>`; the deploy gate refuses CHANGE-ME.
+images:
+  - name: opencreator-remote-hub
+    newName: registry.example.com/opencreator-remote-hub
+    newTag: "CHANGE-ME"
+
+patches:
+  # Optional: a pull secret for a private registry (web, worker,
+  # opencreator-admin; postgres and emqx use public images). Create it first:
+  # k8s/README.md, step 3. Delete this patch for a public registry.
+  - target:
+      kind: Deployment
+      labelSelector: app.kubernetes.io/component in (web,worker,admin)
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: registry-pull
+  # Optional: pin every pod of the hub to one node (kubectl get nodes). The
+  # local-path volumes already bind web, worker, admin and postgres to the
+  # node they were first created on; pinning chooses that node up front and
+  # keeps emqx next to them. Delete this patch to let the scheduler choose.
+  - target:
+      kind: (Deployment|StatefulSet)
+      labelSelector: app.kubernetes.io/component in (web,worker,admin,postgres,emqx)
+    patch: |-
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - {key: kubernetes.io/hostname, operator: In, values: [node-1.example.com]}

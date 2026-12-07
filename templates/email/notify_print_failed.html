@@ -1,0 +1,6 @@
+{% extends "email/base.html" %}
+{% block body %}
+<p><strong>{{ printer_name }}</strong> {% if result == "cancelled" %}stopped (cancelled){% else %}hit an error{% endif %} while printing <strong>{{ filename }}</strong>.</p>
+<p><a href="{{ printer_url }}">Open the printer page</a></p>
+<p>You get this because of your notification settings. <a href="{{ settings_url }}">Change them any time</a>.</p>
+{% endblock %}

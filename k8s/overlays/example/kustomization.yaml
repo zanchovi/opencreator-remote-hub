@@ -1,0 +1,25 @@
+# Example deployment overlay, public side: ../../base plus your values in
+# ./site and an EMQX conf whose JWT iss is your SITE_URL. The staff portal is
+# ./admin, applied after this one (make k8s-deploy does both).
+#
+# Do not deploy this directory: copy it to k8s/overlays/local/ (git-ignored),
+# edit the copy, and point the Makefile at it (K8S_OVERLAY, the default).
+# k8s/README.md has the steps.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+components:
+  - site
+
+configMapGenerator:
+  # EMQX does not expand env vars, so the conf carries the literal iss.
+  # `make k8s-emqx-conf` writes ./emqx.conf with iss = K8S_SITE_URL, which
+  # must be https://<hub-site HOST> (`make k8s-check` verifies it).
+  - name: emqx-config
+    namespace: opencreator
+    behavior: replace
+    files:
+      - emqx.conf=emqx.conf

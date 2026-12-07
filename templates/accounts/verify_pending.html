@@ -1,0 +1,11 @@
+{% extends "base_auth.html" %}
+{% block title %}Confirm your email · {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Confirm your email</h1>
+<p>We sent a link to <strong>{{ pending_user.email }}</strong>. Open it to confirm this address{% if not user.is_authenticated %}, then sign in{% endif %}.</p>
+<p class="muted">Can't find it? Check your spam folder, or get a new link.</p>
+<form method="post" action="{% url 'accounts:verify_pending' %}">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-secondary">Send a new link</button>
+</form>
+{% endblock %}

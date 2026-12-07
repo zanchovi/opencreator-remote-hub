@@ -1,0 +1,14 @@
+{$HUB_DOMAIN} {
+	header -Server
+
+	# MQTT over WSS: TLS ends here, EMQX's internal ws listener serves /mqtt.
+	reverse_proxy /mqtt* emqx:8083
+
+	# Everything else is the public web role. The staff portal is not reachable through here:
+	# it is a separate container on 127.0.0.1:8001 (see docker-compose.yml).
+	# X-Forwarded-For/Proto are overwritten, never passed through from the client.
+	reverse_proxy web:8000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

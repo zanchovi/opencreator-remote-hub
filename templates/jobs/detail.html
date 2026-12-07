@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Job · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ job.filename }}</h1>
+    <p class="muted">Sent to {{ job.device.name }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{% url 'jobs:list' %}?device={{ job.device.id|urlencode }}">All jobs for this printer</a>
+  </div>
+</div>
+<section class="card">
+  <dl class="kv">
+    <dt>Status</dt><dd>{% include "jobs/_status.html" %}</dd>
+    <dt>Printer</dt><dd>{{ job.device.name }}</dd>
+    <dt>Action</dt><dd>{{ job.get_action_display }}</dd>
+    <dt>Sent by</dt><dd>{% if job.created_by %}{{ job.created_by.label }}{% else %}<span class="muted">Former member</span>{% endif %}</dd>
+    <dt>Sent</dt><dd><time datetime="{{ job.created_at|date:'c' }}">{{ job.created_at|date:"M j, Y H:i" }}</time></dd>
+  </dl>
+  {% if job.action == "print" %}<p class="muted">If the printer was busy, the file goes into its queue instead of starting right away.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Files · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Files</h1>
+    <p class="muted">{{ workspace.name }}</p>
+    <p class="muted" data-quota>{{ used_bytes|filesizeformat }} of {{ quota_bytes|filesizeformat }} used</p>
+  </div>
+</div>
+
+{% if can_operate %}
+<section class="card stack" id="upload" data-upload
+         data-api-url="{% url 'files-create' %}"
+         data-workspace-id="{{ workspace.id }}"
+         data-max-bytes="{{ max_bytes }}"
+         data-max-mb="{{ max_mb }}">
+  <h2>Upload</h2>
+  <label class="dropzone stack" for="upload-input" data-dropzone>
+    <span>Drop a .gcode or .3mf file here</span>
+    <span class="btn btn-secondary">Choose a file</span>
+  </label>
+  <input type="file" id="upload-input" class="visually-hidden" accept=".gcode,.gco,.g,.3mf">
+  <p class="muted">Accepted: {{ allowed_ext }}, up to {{ max_mb }} MB.</p>
+  <progress data-upload-progress max="100" value="0" hidden></progress>
+  <p data-upload-status role="status" aria-live="polite"></p>
+</section>
+{% endif %}
+
+{% include "files/_table.html" %}
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{% static 'js/upload.js' %}" nonce="{{ request.csp_nonce }}"></script>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load dashboard %}
+{% block title %}Is this your printer? · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="narrow stack">
+  <a class="back-link" href="{% url 'dashboard:add_printer' %}">{% include "components/icon.html" with name="back" %}Enter a different code</a>
+  <div class="page-header"><h1>Add a printer</h1></div>
+  {% include "dashboard/_stepper.html" %}
+
+  <section class="card step" aria-labelledby="step-3-h">
+    <div class="step__summary step__summary--static">
+      <span class="step__num" aria-hidden="true">3</span>
+      <span class="step__heading"><h2 class="step__title" id="step-3-h">Is this your printer?</h2><span class="step__sub">Only add it if it's the printer showing the code you typed.</span></span>
+    </div>
+    <dl class="kv claim">
+      <dt>Name</dt><dd class="claim__name">{{ claim.name }}</dd>
+      <dt>Model</dt><dd>{{ claim.model|model_name|default:"Not reported" }}</dd>
+      <dt>Connected from</dt><dd>{{ claim.source_ip|connected_from|default:"Unknown" }}</dd>
+      <dt>Code shown</dt><dd><time datetime="{{ claim.created_at|date:'c' }}" data-format="relative">{{ claim.created_at|timesince }} ago</time></dd>
+      <dt>Adding to</dt><dd>{{ workspace.name }}</dd>
+    </dl>
+    <div class="row form-actions">
+      <form method="post">{% csrf_token %}
+        <button type="submit" class="btn btn-primary btn-block-sm">Add printer</button>
+      </form>
+      <form method="post" action="{% url 'dashboard:add_printer_cancel' %}">{% csrf_token %}
+        <button type="submit" class="btn btn-secondary btn-block-sm">Cancel</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

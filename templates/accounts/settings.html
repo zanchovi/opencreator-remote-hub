@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Account settings · {{ site_name }}{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Account settings</h1></div>
+<div class="stack">
+  <section class="card stack">
+    <h2>Your account</h2>
+    <dl class="kv">
+      <dt>Email</dt>
+      <dd>{{ user.email }}
+        {% if user.email_verified_at %}<span class="badge badge-ok">Confirmed</span>
+        {% elif email_enabled %}<span class="badge badge-warn">Not confirmed</span>{% endif %}</dd>
+    </dl>
+    {% if email_enabled and not user.email_verified_at %}
+    <form method="post" action="{% url 'accounts:verify_pending' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-secondary btn-small">Send me a confirmation link</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="card stack">
+    <h2>Profile and notifications</h2>
+    <form method="post" action="{% url 'accounts:settings' %}" class="stack">
+      {% csrf_token %}
+      {% include "components/form_errors.html" with form=form %}
+      {% include "components/field.html" with field=form.display_name %}
+      {% include "components/field.html" with field=form.notify_print_finished %}
+      {% include "components/field.html" with field=form.notify_print_failed %}
+      {% include "components/field.html" with field=form.notify_printer_offline %}
+      {% if not email_enabled %}<p class="notice">This hub can't send email yet. Ask its admin to set it up.</p>{% endif %}
+      <button type="submit" class="btn btn-primary">Save</button>
+    </form>
+  </section>
+
+  <section class="card stack">
+    <h2>Password and sign-in</h2>
+    <p><a class="btn btn-secondary" href="{% url 'accounts:password_change' %}">Change password</a></p>
+    <p>Lost a phone or used a shared computer? Sign out of every device at once, including this one.</p>
+    <form method="post" action="{% url 'accounts:logout_everywhere' %}">
+      {% csrf_token %}
+      <button data-confirm="Sign out on all your devices? You'll need to sign in again here too." data-confirm-action="Sign out everywhere" data-confirm-danger type="submit" class="btn btn-danger">Sign out everywhere</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
