@@ -1,5 +1,5 @@
 # Top-level pins (match a sibling Django project where shared). Freeze transitives in the platform ticket.
-Django==5.2.19
+Django==6.1.4
 django-axes==9.1.0
 django-csp==4.0
 django-otp==1.7.5
