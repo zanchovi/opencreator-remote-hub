@@ -15,4 +15,4 @@ requests==2.34.2
 paho-mqtt==2.1.0
 PyJWT[crypto]==2.10.1
 cryptography>=44
-python-ulid==3.0.0
+python-ulid==4.2.0
