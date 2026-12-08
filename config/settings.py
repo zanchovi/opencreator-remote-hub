@@ -279,6 +279,16 @@ REQUIRE_EMAIL_VERIFICATION = (
 
 APP_VERSION = env("APP_VERSION", "dev")
 
+# --- Backups (manage.py backup; k8s/components/backup, compose "backup" service) -----------------------
+# Encrypted with age to these public keys (comma-separated "age1..."); the private key never touches the server.
+BACKUP_AGE_RECIPIENTS = [r.strip() for r in env("BACKUP_AGE_RECIPIENTS", "").split(",") if r.strip()]
+BACKUP_TARGET = env("BACKUP_TARGET", "s3" if STORAGE_BACKEND == "s3" else "local")   # s3 | local
+BACKUP_S3_PREFIX = env("BACKUP_S3_PREFIX", "_backups/")    # in S3_BUCKET; uploads (w/...) never collide with it
+BACKUP_LOCAL_DIR = Path(env("BACKUP_LOCAL_DIR", str(DATA_DIR.parent / "backups")))
+BACKUP_KEEP_DAYS = env_int("BACKUP_KEEP_DAYS", 14)
+if BACKUP_TARGET not in {"s3", "local"}:
+    raise ImproperlyConfigured("BACKUP_TARGET must be s3 or local")
+
 _ws_origin = MQTT_WS_URL.split("/", 3)[:3]
 MQTT_WS_ORIGIN = "/".join(_ws_origin) if len(_ws_origin) == 3 else ""
 CONTENT_SECURITY_POLICY = {

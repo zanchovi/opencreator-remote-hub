@@ -1,0 +1,24 @@
+# Optional: nightly encrypted backup of Postgres and DATA_DIR
+# (`manage.py backup`, docs/SELF-HOSTING.md "Backups and restore").
+#
+# Add it to the overlay's `components:` (../overlays/example). The overlay must
+# also provide, in the same build:
+#   - ConfigMap `backup-config` with BACKUP_AGE_RECIPIENTS (comma-separated
+#     age1... public keys; required). Use a configMapGenerator literal, and
+#     optionally BACKUP_TARGET / BACKUP_S3_PREFIX / BACKUP_KEEP_DAYS.
+#   - the same image entry and node pinning as web and worker. hub-data is
+#     ReadWriteOnce (local-path), so the CronJob pod must land on that node:
+#     the overlay's affinity patch has to cover CronJob/backup too (its pod
+#     template path differs from the Deployments'; see the example overlay).
+# List it BEFORE the overlay's `site` component (components only transform what
+# was added before them: the image and hub-config references).
+# Public side only: add it to the overlay, not to ../../admin.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - backup.yaml
+
+# NetworkPolicies are additive: backup-egress and backup-postgres-ingress (in
+# backup.yaml) open the paths, because the base policies select web, worker and
+# admin by component and cannot be patched from a component.

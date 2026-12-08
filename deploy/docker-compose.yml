@@ -7,6 +7,7 @@
 #   web       ROLE=public: everything users and printers need. Internal network only; Caddy fronts it.
 #   admin     ROLE=admin: the staff portal. NEVER public (see below).
 #   worker    the MQTT worker (manage.py mqtt_worker)
+#   backup    optional (profile `backup`), one-shot: encrypted backup of the database and data volume
 #   emqx      the hardened broker (docs/PROTOCOL.md section 8)
 #   caddy     the only public service: 80/443, TLS, /mqtt* -> emqx, everything else -> web
 #
@@ -136,6 +137,29 @@ services:
     healthcheck:
       disable: true   # not an HTTP service
 
+  # Optional encrypted backup (docs/SELF-HOSTING.md "Backups and restore"). Not started by `up`;
+  # run it from the host's cron:  docker compose --profile backup run --rm backup
+  # Needs BACKUP_AGE_RECIPIENTS in .env. With BACKUP_TARGET=local the archive lands in the
+  # `backups` volume (/backups); with STORAGE_BACKEND=s3 the default target is the bucket.
+  backup:
+    <<: *django
+    profiles: ["backup"]
+    restart: "no"
+    command: ["python", "manage.py", "backup"]
+    volumes:
+      - data:/data:ro
+      - backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *django-env
+      ROLE: public
+      DJANGO_ALLOWED_HOSTS: ${HUB_DOMAIN},localhost,127.0.0.1
+      BACKUP_LOCAL_DIR: /backups
+    healthcheck:
+      disable: true   # one-shot
+
   emqx:
     image: emqx/emqx:5.8.9
     restart: unless-stopped
@@ -192,6 +216,7 @@ networks:
 
 volumes:
   data:
+  backups:
   postgres-data:
   emqx-data:
   emqx-log:

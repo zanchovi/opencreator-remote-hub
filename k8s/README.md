@@ -284,7 +284,20 @@ To work with a different overlay, pass `K8S_OVERLAY=<dir>`; its `env.mk` is read
 
 ## Backups
 
-No backup job is deployed yet. By hand, until there is one:
+Optional nightly encrypted backup: CronJob `backup` (`components/backup`, 03:17 UTC; Postgres
+dump plus `/data`, age-encrypted, uploaded to the R2 bucket under `_backups/`, 14 days kept).
+Enable it by listing the component **before** `site` in your overlay and adding a
+`backup-config` ConfigMap with `BACKUP_AGE_RECIPIENTS` (your age public key); see
+`overlays/example/kustomization.yaml`, which also pins the CronJob to the hub node. Key
+generation, retention and the restore runbook are in `docs/SELF-HOSTING.md`, "Backups and
+restore". Run one now:
+
+```sh
+kubectl -n opencreator create job --from=cronjob/backup backup-manual-$(date +%s)
+kubectl -n opencreator logs -f job/backup-manual-<id>
+```
+
+Without the component, by hand:
 
 ```sh
 kubectl -n opencreator exec postgres-0 -- pg_dump -U app app | gzip > ocr-db-$(date +%F).sql.gz

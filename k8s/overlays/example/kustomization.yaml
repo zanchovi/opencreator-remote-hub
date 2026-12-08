@@ -12,9 +12,22 @@ resources:
   - ../../base
 
 components:
+  # Optional: nightly encrypted backup (k8s/components/backup, docs/SELF-HOSTING.md
+  # "Backups and restore"). Delete this line, the backup-config generator and
+  # the CronJob patch below to leave it out. It must come BEFORE `site`, which
+  # sets the image and the replacements for what was added before it.
+  - ../../components/backup
   - site
 
 configMapGenerator:
+  # PLACEHOLDER: replace with your own age PUBLIC key(s), comma-separated
+  # (`age-keygen -o backup-key.txt` prints the age1... line). The private key
+  # stays offline; without it a backup cannot be restored.
+  - name: backup-config
+    namespace: opencreator
+    literals:
+      - BACKUP_AGE_RECIPIENTS=age1examplexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      # Optional: BACKUP_TARGET=s3, BACKUP_S3_PREFIX=_backups/, BACKUP_KEEP_DAYS=14
   # EMQX does not expand env vars, so the conf carries the literal iss.
   # `make k8s-emqx-conf` writes ./emqx.conf with iss = K8S_SITE_URL, which
   # must be https://<hub-site HOST> (`make k8s-check` verifies it).
@@ -23,3 +36,23 @@ configMapGenerator:
     behavior: replace
     files:
       - emqx.conf=emqx.conf
+
+patches:
+  # CronJob/backup needs the same pull secret and node as web and worker (the
+  # patches in site/ target Deployments and StatefulSets only). Match site/.
+  - target:
+      kind: CronJob
+      name: backup
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/imagePullSecrets
+        value:
+          - name: registry-pull
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/affinity
+        value:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - {key: kubernetes.io/hostname, operator: In, values: [node-1.example.com]}

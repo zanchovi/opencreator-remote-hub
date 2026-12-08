@@ -1,0 +1,132 @@
+# metadata.namespace is explicit: the base's `namespace:` transformer does not
+# reach a component's resources, and ConfigMap name references (hub-config,
+# backup-config) only get their hash suffix within one namespace.
+#
+# Nightly `manage.py backup`: pg_dump (or the SQLite file) + DATA_DIR, tarred,
+# encrypted to the age recipients in ConfigMap backup-config, uploaded to the
+# S3/R2 bucket under BACKUP_S3_PREFIX. Same image, env and hardening as
+# Deployment/web (../../base/web.yaml); keep them in step. hub-data is mounted
+# read-only.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: opencreator
+  labels:
+    app.kubernetes.io/component: backup
+spec:
+  schedule: "17 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/component: backup
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: opencreator-remote-hub
+              command: [python, manage.py, backup]
+              envFrom:
+                - secretRef: {name: opencreator-django}
+                - secretRef: {name: opencreator-r2}
+                - secretRef: {name: opencreator-smtp}
+                - configMapRef: {name: hub-config}
+                # Provided by the overlay: BACKUP_AGE_RECIPIENTS (required) etc.
+                - configMapRef: {name: backup-config}
+              env:
+                - name: APP_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: {name: opencreator-postgres, key: APP_DB_PASSWORD}
+                - name: DATABASE_URL
+                  value: postgres://app:$(APP_DB_PASSWORD)@postgres:5432/app
+              resources:
+                requests: {cpu: 50m, memory: 256Mi, ephemeral-storage: 64Mi}
+                limits: {cpu: "1", memory: 1Gi, ephemeral-storage: 4Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - {name: data, mountPath: /data, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: hub-data
+                readOnly: true
+            - name: tmp
+              emptyDir:
+                sizeLimit: 4Gi
+---
+# Same destinations as hub-egress (../../base/networkpolicies.yaml) minus EMQX
+# and SMTP: Postgres, and HTTPS to the S3 endpoint. Keep in step.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backup-egress
+  namespace: opencreator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: backup
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgres
+      ports:
+        - {protocol: TCP, port: 5432}
+    # Internet only; private, CGNAT, link-local carved out (as hub-egress).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - {protocol: TCP, port: 443}
+---
+# Additive to postgres-ingress (../../base), which admits web, worker, admin.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backup-postgres-ingress
+  namespace: opencreator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: backup
+      ports:
+        - {protocol: TCP, port: 5432}

@@ -4,7 +4,7 @@ The self-hosted server for OpenCreator Remote, an opt-in "Bambu Handy"-style rem
 
 It is a Django 5.2 app. People use it through server-rendered pages (Django templates and HTMX); the only JSON endpoints are the ones the printer agent needs and a few for the dashboard's live updates.
 
-The printer side is the [`remote` plugin](<plugin repo url>) (repository `opencreator-remote`). It stays off until you pair it.
+The printer side is the [`remote` plugin](https://github.com/zanchovi/opencreator-remote) (repository `opencreator-remote`). It stays off until you pair it.
 
 ## Features
 
@@ -112,7 +112,9 @@ make help         # list every target
 - [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md): deploy and operate the hub
 - [docs/PROTOCOL.md](docs/PROTOCOL.md): the protocol between agent, hub and broker, and the reference hub's rules
 - [deploy/README.md](deploy/README.md) and [deploy/README-emqx.md](deploy/README-emqx.md): the deployment files and the broker
-- Printer plugin: `opencreator-remote` (`<plugin repo url>`)
+- Printer plugin: `opencreator-remote` (https://github.com/zanchovi/opencreator-remote)
+
+Security: see [SECURITY.md](SECURITY.md) for supported versions and how to report a vulnerability.
 
 ## License
 

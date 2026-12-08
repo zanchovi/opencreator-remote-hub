@@ -48,9 +48,14 @@ ENV APP_VERSION=$GIT_SHA \
     DJANGO_SETTINGS_MODULE=config.settings \
     DATA_DIR=/data
 
+# age + pg_dump for `manage.py backup` (pg_dump 17 also dumps the compose Postgres 16).
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends age postgresql-client-17 \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --gid 10001 app \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /tmp --shell /usr/sbin/nologin app \
- && mkdir /data && chown 10001:10001 /data && chmod 0700 /data
+ && mkdir /data /backups && chown 10001:10001 /data /backups && chmod 0700 /data /backups
 
 # Root-owned, not writable by the app user: code must not be modifiable at runtime.
 COPY --from=builder /opt/venv /opt/venv

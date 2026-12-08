@@ -275,7 +275,94 @@ All of these can be changed in `.env`; apply with `docker compose up -d`. The fi
 
 Fixed in code (not configurable), from `docs/PROTOCOL.md` section 6.2: pairing claims 10/min and 30/h per IP and 5000/h overall; claim polls 300/min per IP; code entry 10/min and 30/h per user and 60/min per IP; printer token requests 30/min per device and 60/min per IP; file creation 30/min per user and a 20 GiB daily upload budget per user; job creation 30/min per user; workspace invites 10/h and 30/day per sender, 30/day per workspace, 3/day per recipient; log out everywhere 3/h and password change 5/h; and five failed logins lock a username and IP for one hour. The MQTT worker drops more than 10 messages/s (burst 30) from one printer, and EMQX limits each client to 20 messages/s and 64 KB/s (`deploy/emqx/emqx.conf`).
 
-## 10. Backups
+## 10. Backups and restore
+
+### Automated, encrypted backups
+
+`python manage.py backup [--keep-days N] [--dry-run]` writes one archive, `ocr-backup-<UTC timestamp>.tar.age`, encrypted with [age](https://github.com/FiloSottile/age) to public keys you choose, so the place it is stored (an S3/R2 bucket, a disk) never sees plaintext. It exits non-zero on failure.
+
+**Inside the archive:** `db.dump` (`pg_dump` custom format; or `db.sqlite3` on SQLite), `data/` (the whole DATA_DIR: signing keys, `state.json`, `blob_hmac.key`, a generated `secret_key`, local `blobs/`) and `MANIFEST.json`. Not included: `.env` / Kubernetes Secrets, the TLS certificates and EMQX's volumes (see the end of this section).
+
+**1. Generate a key pair, once.**
+
+```sh
+age-keygen -o backup-key.txt     # prints "Public key: age1..."
+```
+
+Keep `backup-key.txt` **offline** (password manager, printed, a USB stick), never on the server, and never in the same bucket as the backups. Only the public `age1...` line goes into configuration. Without the private key a backup cannot be read; keep a copy somewhere other than the machine that runs the hub. Several recipients are allowed (comma-separated), for example a second key held by a colleague.
+
+**2. Settings** (all optional except the recipients):
+
+| Setting | Meaning |
+|---------|---------|
+| `BACKUP_AGE_RECIPIENTS` | comma-separated `age1...` public keys. Required |
+| `BACKUP_TARGET` | `s3` or `local`. Default `s3` when `STORAGE_BACKEND=s3`, else set it |
+| `BACKUP_S3_PREFIX` | key prefix in the bucket. Default `_backups/` |
+| `BACKUP_LOCAL_DIR` | directory for `local` (compose sets `/backups`) |
+| `BACKUP_KEEP_DAYS` | retention. Default 14; `--keep-days N` overrides |
+
+**Retention:** each run prunes backups older than `BACKUP_KEEP_DAYS` (14) under the same prefix or directory. Keep an extra copy of one recent backup elsewhere if you need longer history.
+
+**3a. Docker Compose.** Set `BACKUP_AGE_RECIPIENTS` (and `BACKUP_TARGET=local` unless you use S3) in `deploy/.env`, then:
+
+```sh
+docker compose --profile backup run --rm backup
+```
+
+The `backup` service is not started by `up`. It mounts the data volume read-only; with `BACKUP_TARGET=local` the archives go to the `backups` volume (`ocr_backups`), which is on the same disk as everything else, so copy them off the host (`docker run --rm -v ocr_backups:/b -v "$PWD":/o alpine cp -a /b/. /o/`). Run it nightly from the host's cron:
+
+```sh
+17 3 * * * cd /srv/opencreator/deploy && docker compose --profile backup run --rm -T backup >> /var/log/ocr-backup.log 2>&1
+```
+
+Check it with `--dry-run` first: `docker compose --profile backup run --rm backup python manage.py backup --dry-run`.
+
+**3b. Kubernetes.** Add `components/backup` to your overlay and a `backup-config` ConfigMap holding `BACKUP_AGE_RECIPIENTS`; `overlays/example` shows both, and `k8s/README.md` has the one-off trigger. It runs as CronJob `backup` at 03:17 UTC, on the same node as the other hub pods because `hub-data` is ReadWriteOnce.
+
+### Restore runbook
+
+Do this on a machine that has the private key and `age`, `tar` and `pg_restore` (PostgreSQL client 16 or newer).
+
+1. **Fetch and decrypt** (S3/R2: download `_backups/ocr-backup-<UTC>.tar.age` with your S3 tool first):
+
+   ```sh
+   mkdir restore && cd restore
+   age -d -i ../backup-key.txt ../ocr-backup-<UTC>.tar.age | tar -x
+   cat MANIFEST.json     # what and when; check it is the backup you expect
+   ls                    # db.dump (or db.sqlite3), data/, MANIFEST.json
+   ```
+
+2. **Stop the hub**, so nothing writes while you restore: `docker compose stop web admin worker` (Kubernetes: `kubectl -n opencreator scale deploy web worker opencreator-admin --replicas=0`).
+
+3. **Restore the keys and DATA_DIR first.** The signing keys in `data/` are what every issued token and every printer's session depend on. If you restore the database but not these, the hub generates new keys at start and **every printer must re-fetch its tokens**. Copy `data/` into the data volume, keeping ownership uid 10001:
+
+   ```sh
+   # Compose
+   docker run --rm -v ocr_data:/data -v "$PWD/data":/restore:ro alpine \
+     sh -c 'cp -a /restore/. /data/ && chown -R 10001:10001 /data'
+   # Kubernetes: with the hub scaled down, copy through a throwaway pod that mounts PVC hub-data
+   # (pinned to the same node), e.g. `kubectl cp` into it, then chown -R 10001:10001 /data.
+   ```
+
+4. **Restore PostgreSQL** into an empty or existing database (`--clean --if-exists` drops what it replaces; `--no-owner` keeps the restoring role as owner):
+
+   ```sh
+   # Compose
+   docker compose up -d postgres
+   docker compose exec -T postgres pg_restore --clean --if-exists --no-owner -U ocr -d ocr < db.dump
+   # Kubernetes
+   kubectl -n opencreator exec -i postgres-0 -- pg_restore --clean --if-exists --no-owner -U app -d app < db.dump
+   ```
+
+   For SQLite, copy `db.sqlite3` to the path in `DATABASE_URL` instead.
+
+5. **Start the hub** (`docker compose up -d`, or scale the Deployments back to 1) and verify: `/healthz` returns 200, you can sign in to the staff portal, and a printer shows online within a few minutes (EMQX refreshes its JWKS every 5 minutes; `docker compose restart emqx` forces it). Run `docker compose --profile backup run --rm backup` once afterwards to confirm backups still work.
+
+Practise this on a scratch machine before you need it: a backup you have never restored is a hope, not a backup.
+
+Not covered by the archive: keep `deploy/.env` (or `k8s/secrets/*.env` and `k8s/overlays/local/`) and `deploy/emqx/api_key.bootstrap` separately, as below.
+
+### Manual backups
 
 Two things hold state. Back up both, plus your `.env`.
 
